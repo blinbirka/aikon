@@ -137,3 +137,7 @@
 "settings.about.opensource.title" = "Код открыт";
 "settings.about.opensource.description" = "Лицензия MIT.";
 "settings.about.opensource.repo" = "Репозиторий";
+"queue.title" = "Ждёт просмотра";
+"queue.people" = "Дедлайн или люди";
+"queue.blocking" = "На этом стоит работа";
+"queue.quick" = "Быстро посмотреть";

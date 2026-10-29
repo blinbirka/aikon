@@ -36,4 +36,10 @@ struct Session: Identifiable, Equatable {
     let touched: Date       // when the transcript was last written to
     var project: Project?
     var branch: String?
+    /// Set when the review queue has an entry for this folder.
+    var review: ReviewEntry?
+
+    /// Id prefix of a row made from a queue entry with no live session.
+    static let orphanPrefix = "review:"
+    var isOrphan: Bool { id.hasPrefix(Self.orphanPrefix) }
 }

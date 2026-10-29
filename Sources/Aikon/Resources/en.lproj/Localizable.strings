@@ -137,3 +137,7 @@
 "settings.about.opensource.title" = "Source is open";
 "settings.about.opensource.description" = "MIT licence.";
 "settings.about.opensource.repo" = "Repository";
+"queue.title" = "Waiting for review";
+"queue.people" = "Deadline or people";
+"queue.blocking" = "Work is waiting on this";
+"queue.quick" = "Quick look";

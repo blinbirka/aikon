@@ -26,10 +26,13 @@ private func withSandbox(_ body: (Sandbox) throws -> Void) rethrows {
     let savedRoot = TranscriptIndex.root
     let savedStateDir = StateReader.dir
     let savedLimitsFile = LimitsReader.file
+    let savedQueueDir = ReviewQueue.dir
     let savedIsRunning = OpenWindows.isVSCodeRunning
     let savedSettingsURL = HookInstaller.settingsURL
     TranscriptIndex.root = root
     StateReader.dir = stateDir
+    // Never the real review queue: a file there would add rows to every test.
+    ReviewQueue.dir = box.appendingPathComponent("review-queue")
     LimitsReader.file = box.appendingPathComponent("limits-not-written")
     // `refresh()` asks whether the status hook is installed, to decide what the
     // empty menu should offer. Pointed at the sandbox so it never reads — or
@@ -53,6 +56,7 @@ private func withSandbox(_ body: (Sandbox) throws -> Void) rethrows {
         TranscriptIndex.root = savedRoot
         StateReader.dir = savedStateDir
         LimitsReader.file = savedLimitsFile
+        ReviewQueue.dir = savedQueueDir
         OpenWindows.isVSCodeRunning = savedIsRunning
         HookInstaller.settingsURL = savedSettingsURL
         OpenWindows.forgetCache()

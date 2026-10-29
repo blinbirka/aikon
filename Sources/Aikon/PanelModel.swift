@@ -27,6 +27,9 @@ final class PanelModel: ObservableObject {
     @Published private(set) var waiting: [Session] = []
     @Published private(set) var finished: [Session] = []
     @Published private(set) var working: [Session] = []
+    /// Rows with a review-queue entry, most urgent first. A queued session is
+    /// listed only here, not again in its status group above.
+    @Published private(set) var queued: [Session] = []
     @Published private(set) var idleProjects: [Project] = []
     @Published private(set) var pinnedProjects: [Project] = []
     @Published private(set) var limits: Limits?
@@ -219,6 +222,15 @@ final class PanelModel: ObservableObject {
         waiting  = sessions.filter { $0.status.waitsForHer }.sorted { $0.since > $1.since }
         finished = sessions.filter { $0.status == .finished }.sorted { $0.since > $1.since }
         working  = sessions.filter { $0.status == .working  }.sorted { $0.since > $1.since }
+        // The menu-bar counts describe session states, so they are taken
+        // before queued rows are pulled out of these groups.
+        counts = Counts(waiting: waiting.count, done: finished.count, busy: working.count)
+        let merged = ReviewQueue.merge(sessions: sessions, entries: ReviewQueue.read())
+        queued = merged.queued
+        let queuedIDs = Set(merged.queued.map(\.id))
+        waiting  = waiting.filter  { !queuedIDs.contains($0.id) }
+        finished = finished.filter { !queuedIDs.contains($0.id) }
+        working  = working.filter  { !queuedIDs.contains($0.id) }
 
         let openFolders = OpenWindows.folders()
         // Everything found here is offered in Settings too, so it can be named
@@ -228,13 +240,16 @@ final class PanelModel: ObservableObject {
 
         // Folders open in VS Code with no session of their own — governed by
         // menuMode, and never includes a folder already shown above.
+        // An orphan queue row stands in for its folder, so the folder must not
+        // be listed again as an idle or pinned project.
+        let queuedPaths = Set(merged.queued.map(\.path))
         idleProjects = ProjectMatching.idleProjects(config: config,
-                                                     sessionPaths: Set(sessions.map(\.path)),
+                                                     sessionPaths: Set(sessions.map(\.path)).union(queuedPaths),
                                                      openFolders: openFolders)
         // Last group in the menu, and only the quiet ones: a pinned project that
         // has a live session — or is already listed as an open VS Code window —
         // is shown above, and must not appear twice.
-        let shownAbove = Set(sessions.map(\.path).map(ProjectMatching.normalize))
+        let shownAbove = Set((sessions.map(\.path) + Array(queuedPaths)).map(ProjectMatching.normalize))
             .union(idleProjects.map { ProjectMatching.normalize($0.path) })
         pinnedProjects = ProjectMatching.pinnedProjects(config)
             .filter { !shownAbove.contains(ProjectMatching.normalize($0.path)) }
@@ -245,14 +260,13 @@ final class PanelModel: ObservableObject {
         limits = LimitsReader.read().flatMap {
             now.timeIntervalSince($0.writtenAt) < 3600 ? $0 : nil
         }
-        counts = Counts(waiting: waiting.count, done: finished.count, busy: working.count)
 
         // Someone who just installed Aikon and has never run Claude Code would
         // otherwise open a menu holding nothing but Settings… and Quit, with no
         // hint about what's missing. `MenuView` shows an explanation instead —
         // and offers the hook step, but only to someone who hasn't taken it.
         // The settings file is read only in this case, not on every cycle.
-        isEmpty = waiting.isEmpty && finished.isEmpty && working.isEmpty
+        isEmpty = queued.isEmpty && waiting.isEmpty && finished.isEmpty && working.isEmpty
             && idleProjects.isEmpty && pinnedProjects.isEmpty && limits == nil
         if isEmpty, case .notInstalled = HookInstaller.state() {
             needsHookSetup = true
@@ -321,6 +335,7 @@ final class PanelModel: ObservableObject {
                 return copy
             }
         }
+        queued = fill(queued)
         waiting = fill(waiting)
         finished = fill(finished)
         working = fill(working)

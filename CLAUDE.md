@@ -68,8 +68,20 @@ Uncommitted changes never reach a release build. Commit first, then release.
   lacks main's latest app commit.
 - **The update check is a single unauthenticated GET to the GitHub releases
   API, at most once every three days, switchable off in Settings.** Nothing
-  else leaves the machine. If that ever changes, `README.md`, `README.ru.md`,
+  else leaves the machine (the review-queue folder is read locally only).
+  If that ever changes, `README.md`, `README.ru.md`,
   `SECURITY.md` and the About screen all have to change with it.
+
+## Review queue
+
+Aikon reads `~/.claude/review-queue/*.json`, one entry per project folder:
+`cwd`, `project`, `title` (up to 55 characters), `priority`
+(`people|blocking|quick`), `rank` (1-3), `added`. Entries are written by
+`~/.claude/tools/review-queue.py`, which lives outside this repo. An entry is
+deleted when the user writes in a session of that folder (a UserPromptSubmit
+hook). Queued rows go at the top of the menu, ordered by `rank`, then `added`;
+an entry with no live session gets its own row. The caption wraps to at most
+3 lines. The folder is read locally only; nothing is sent anywhere.
 
 ## Known limits
 

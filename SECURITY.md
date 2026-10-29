@@ -26,8 +26,9 @@ This is what the code does, not a promise beyond what's checked in:
 
 - It reads Claude Code session transcript files from disk, locally, from the
   folder set in Settings (`~/.claude/projects` by default). It also reads
-  the list of folders VS Code currently has open. Neither leaves the
-  machine.
+  the list of folders VS Code currently has open, and the review queue in
+  `~/.claude/review-queue` (small JSON files other local tools write). None
+  of it leaves the machine.
 - It makes exactly one network request: an unauthenticated `GET` to
   `api.github.com` to check for the latest release, at most once every three
   days. It carries no auth header, no cookies, and no body. It can be

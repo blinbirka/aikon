@@ -11,6 +11,9 @@ Every folder with a session is in the menu, with its state and the time since
 the last activity. Click a line and that folder's editor window comes to the
 front.
 
+Sessions you have queued for review (`~/.claude/review-queue`) are pinned to
+the top of the menu, most urgent first, with a short caption of what to look at.
+
 ## Install
 
 1. Download the zip from [Releases](../../releases), unzip it, drag **Aikon**
@@ -37,8 +40,8 @@ alone. Remove it from the same screen.
 ## What it reads
 
 Session transcripts from the folder set in Settings (`~/.claude/projects` by
-default) and the list of folders your editor has open. Both already sit on your
-disk. Only the working folder and the reason a session stopped are read out of a
+default), the list of folders your editor has open, and the review queue in
+`~/.claude/review-queue`. All of it already sits on your disk. Only the working folder and the reason a session stopped are read out of a
 transcript, never the conversation itself.
 
 Aikon makes one network request: to GitHub, at most once every three days, to check for a

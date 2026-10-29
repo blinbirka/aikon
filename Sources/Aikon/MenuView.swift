@@ -41,6 +41,7 @@ struct MenuView: View {
         var out: [AnyView] = []
         func add(_ view: some View) { out.append(AnyView(view)) }
 
+        if !model.queued.isEmpty       { add(queueSection(model.queued)) }
         if !model.waiting.isEmpty      { add(sessions(model.waiting)) }
         if !model.finished.isEmpty     { add(sessions(model.finished)) }
         if !model.working.isEmpty      { add(sessions(model.working)) }
@@ -161,11 +162,26 @@ struct MenuView: View {
         }
     }
 
+    /// Same small header style as "Pinned" and "Usage"; only the queue has one
+    /// among the session groups, since it is the one group that is not by status.
+    private func queueSection(_ list: [Session]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(L.string("queue.title"))
+                .textCase(.uppercase)
+                .font(.system(size: 10, weight: .semibold))
+                .tracking(0.6)
+                .opacity(0.42)
+                .padding(.horizontal, 7)
+                .padding(.bottom, 2)
+            sessions(list)
+        }
+    }
+
     private func sessions(_ list: [Session]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(list) { session in
                 SessionRow(session: session,
-                           unread: model.isUnread(session),
+                           unread: !session.isOrphan && model.isUnread(session),
                            onOpen: {
                                model.markSeen(session)
                                Opener.reveal(path: session.path)
@@ -241,11 +257,17 @@ struct SessionRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 7) {
-            Image(systemName: session.status.symbolName)
-                .font(.system(size: session.status == .working ? 7 : 13))
-                .foregroundStyle(session.status.symbolColor)
-                .opacity(session.status == .working ? 0.75 : 1)
-                .frame(width: 20)
+            if session.isOrphan {
+                // No live session, so no status to show; keep the column so
+                // names line up with the other rows.
+                Color.clear.frame(width: 20, height: 19)
+            } else {
+                Image(systemName: session.status.symbolName)
+                    .font(.system(size: session.status == .working ? 7 : 13))
+                    .foregroundStyle(session.status.symbolColor)
+                    .opacity(session.status == .working ? 0.75 : 1)
+                    .frame(width: 20)
+            }
 
             ProjectGlyph(project: session.project)
 
@@ -262,13 +284,34 @@ struct SessionRow: View {
                             .lineLimit(1)
                     }
                 }
-                Text("\(session.status.words) · \(Age.words(since: session.since))")
-                    .font(.system(size: 11))
-                    .opacity(0.62)
-                    .monospacedDigit()
+                if let review = session.review {
+                    // The ask replaces the status line: it is why the row is
+                    // at the top, and the status symbol on the left still says
+                    // what the session is doing.
+                    Text(review.title)
+                        .font(.system(size: 11))
+                        .opacity(0.62)
+                        // Wraps instead of a one-line cut: a cut-off ask defeats
+                        // the point of reminding her what she asked for. The queue
+                        // tool caps titles at ~3 lines; the limit is only a guard
+                        // for files written by hand.
+                        .lineLimit(3)
+                        .truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+                } else {
+                    Text("\(session.status.words) · \(Age.words(since: session.since))")
+                        .font(.system(size: 11))
+                        .opacity(0.62)
+                        .monospacedDigit()
+                }
             }
 
             Spacer(minLength: 4)
+
+            if let review = session.review {
+                PriorityMark(priority: review.priority)
+            }
 
             // Done, but not opened yet — like an unread letter.
             if unread {
@@ -278,6 +321,36 @@ struct SessionRow: View {
             }
         }
         .modifier(RowSkin(onClick: onOpen))
+    }
+}
+
+/// Monochrome so the queue stays quiet; only "people" is allowed colour,
+/// because a deadline or someone waiting is the one thing that must stand out.
+private struct PriorityMark: View {
+    let priority: ReviewEntry.Priority
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 11))
+            .foregroundStyle(priority == .people ? AnyShapeStyle(Color.orange)
+                                                 : AnyShapeStyle(.secondary))
+            .help(L.string(helpKey))
+    }
+
+    private var symbol: String {
+        switch priority {
+        case .people:   "flag.fill"
+        case .blocking: "hourglass"
+        case .quick:    "bolt.fill"
+        }
+    }
+
+    private var helpKey: String {
+        switch priority {
+        case .people:   "queue.people"
+        case .blocking: "queue.blocking"
+        case .quick:    "queue.quick"
+        }
     }
 }
 
