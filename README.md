@@ -12,7 +12,13 @@ the last activity. Click a line and that folder's editor window comes to the
 front.
 
 Sessions you have queued for review (`~/.claude/review-queue`) are pinned to
-the top of the menu, most urgent first, with a short caption of what to look at.
+the top of the menu, grouped by folder: the folder with the most urgent session
+comes first, and each session under it has its tab name and a short caption of
+what to look at. Click a session and its folder's window comes forward and the
+session opens (through a local `vscode://` link, nothing goes over the
+network). Hover a session and press the checkmark to mark it reviewed (this
+deletes its file from the queue folder). A finished session that said it needs
+nothing from you shows "nothing for you".
 
 ## Install
 
@@ -41,8 +47,9 @@ alone. Remove it from the same screen.
 
 Session transcripts from the folder set in Settings (`~/.claude/projects` by
 default), the list of folders your editor has open, and the review queue in
-`~/.claude/review-queue`. All of it already sits on your disk. Only the working folder and the reason a session stopped are read out of a
-transcript, never the conversation itself.
+`~/.claude/review-queue` (and its `clear/` subfolder). All of it already sits
+on your disk. Only the working folder and the reason a session stopped are read
+out of a transcript, never the conversation itself.
 
 Aikon makes one network request: to GitHub, at most once every three days, to check for a
 newer release. Turn it off in Settings and it's gone entirely. Nothing else

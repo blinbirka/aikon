@@ -4,6 +4,7 @@
 /* Session status words */
 "status.needsPermission" = "ждёт разрешения";
 "status.needsAnswer" = "ждёт ответа";
+"status.nothingForYou" = "тебя не ждёт";
 "status.finished" = "закончил";
 "status.working" = "работает";
 
@@ -140,4 +141,6 @@
 "queue.title" = "Ждёт просмотра";
 "queue.people" = "Дедлайн или люди";
 "queue.blocking" = "На этом стоит работа";
+"queue.session" = "Сессия";
 "queue.quick" = "Быстро посмотреть";
+"queue.reviewed" = "Посмотрела — убрать из очереди";

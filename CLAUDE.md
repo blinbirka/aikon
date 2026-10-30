@@ -68,20 +68,47 @@ Uncommitted changes never reach a release build. Commit first, then release.
   lacks main's latest app commit.
 - **The update check is a single unauthenticated GET to the GitHub releases
   API, at most once every three days, switchable off in Settings.** Nothing
-  else leaves the machine (the review-queue folder is read locally only).
+  else leaves the machine (the review-queue folder is read locally; the only write is deleting an entry on "Reviewed"; opening a session hands a local `vscode://` URL to macOS).
   If that ever changes, `README.md`, `README.ru.md`,
   `SECURITY.md` and the About screen all have to change with it.
 
 ## Review queue
 
-Aikon reads `~/.claude/review-queue/*.json`, one entry per project folder:
-`cwd`, `project`, `title` (up to 55 characters), `priority`
-(`people|blocking|quick`), `rank` (1-3), `added`. Entries are written by
-`~/.claude/tools/review-queue.py`, which lives outside this repo. An entry is
-deleted when the user writes in a session of that folder (a UserPromptSubmit
-hook). Queued rows go at the top of the menu, ordered by `rank`, then `added`;
-an entry with no live session gets its own row. The caption wraps to at most
-3 lines. The folder is read locally only; nothing is sent anywhere.
+Aikon reads `~/.claude/review-queue/*.json`, one entry per Claude Code
+session (the file is named after `session_id`): `session_id`, `session_title`
+(the VS Code tab name, may be empty), `cwd`, `project`, `title` (up to 55
+characters), `priority` (`people|blocking|quick`), `rank` (1-3; 9 when missing, as in the writer), `added`.
+Entries are written by `~/.claude/tools/review-queue.py`, which lives outside
+this repo. Old per-folder files (`cwd-<hash>.json`, no `session_id`) still
+show, as a session that can only open its folder. An entry is deleted when the
+user writes in that session (a UserPromptSubmit hook).
+
+The block sits at the top of the menu and is grouped by folder (`cwd`,
+normalized). Folders are ordered by their most urgent session, sessions inside
+a folder by `rank`, then `added` (older first), then folder path / entry file
+as a stable last key. A folder row has the live status symbol of that folder's
+most urgent running session (blank column if none; its sessions are not listed
+in the status groups), the project icon and name, and the mark of its most urgent
+queued session; clicking it brings the
+folder's window forward, and it has no checkmark. Session rows sit under it,
+indented to start under the name: the session title (or "Session"), then the
+ask, wrapped to at most 3 lines. A queued folder is not listed again in the
+status groups or as an idle or pinned project. Clicking a session row reveals
+the folder window, then after a short delay opens
+`vscode://anthropic.claude-code/open?session=<session_id>` through
+`NSWorkspace` (the Claude Code extension's handler: it focuses the tab if the
+session is open, otherwise opens that conversation). The delay is there
+because the URL goes to whichever window is frontmost when it arrives. The URL
+is local; nothing goes over the network. Hovering a session row swaps the
+priority mark for a "Reviewed" checkmark button that **deletes that session's
+file** (`ReviewQueue.remove`) and refreshes at once; it must not fall through
+to the row click.
+
+Two subfolders are not entries: `clear/*.json` (`{"cwd","at"}`, optionally
+`session_id`, written by an outside hook) marks a finished session as "nothing
+for you" when `at >= since - 10 s`, matched by `cwd`; `sessions/` belongs to
+the writer and is never read. `read` skips both. The folder is read locally
+only; nothing is sent anywhere.
 
 ## Known limits
 

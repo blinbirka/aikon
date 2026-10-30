@@ -6,6 +6,30 @@ enum Opener {
         open(absolute: path)
     }
 
+    /// The Claude Code extension's own handler: focuses the tab of a session
+    /// that is already open, otherwise opens that conversation. Local URL, no
+    /// network. nil for an empty id. The id is percent-encoded to the
+    /// unreserved set so nothing in it can add a query parameter.
+    nonisolated static func sessionURL(id: String) -> URL? {
+        let allowed = CharacterSet(charactersIn:
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        guard !id.isEmpty,
+              let encoded = id.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
+        return URL(string: "vscode://anthropic.claude-code/open?session=\(encoded)")
+    }
+
+    /// Brings the folder's window forward, then asks the extension for the
+    /// session. The URL goes to whichever VS Code window is frontmost when it
+    /// arrives, and the `code` shim switches windows asynchronously, so sent at
+    /// once it can land in the previous window and open the session there.
+    static func revealSession(path: String, sessionID: String?) {
+        reveal(path: path)
+        guard let sessionID, let url = sessionURL(id: sessionID) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     static func revealProject(_ project: Project) {
         open(absolute: project.path)
     }

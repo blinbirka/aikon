@@ -164,7 +164,7 @@ struct MenuView: View {
 
     /// Same small header style as "Pinned" and "Usage"; only the queue has one
     /// among the session groups, since it is the one group that is not by status.
-    private func queueSection(_ list: [Session]) -> some View {
+    private func queueSection(_ list: [QueueGroup]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(L.string("queue.title"))
                 .textCase(.uppercase)
@@ -173,7 +173,17 @@ struct MenuView: View {
                 .opacity(0.42)
                 .padding(.horizontal, 7)
                 .padding(.bottom, 2)
-            sessions(list)
+            ForEach(list) { group in
+                QueueFolderRow(group: group)
+                ForEach(group.entries, id: \.stableKey) { entry in
+                    QueueSessionRow(entry: entry,
+                                    onReviewed: { model.markReviewed(entry) },
+                                    onOpen: {
+                                        Opener.revealSession(path: group.path,
+                                                             sessionID: entry.sessionID)
+                                    })
+                }
+            }
         }
     }
 
@@ -181,7 +191,7 @@ struct MenuView: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(list) { session in
                 SessionRow(session: session,
-                           unread: !session.isOrphan && model.isUnread(session),
+                           unread: model.isUnread(session),
                            onOpen: {
                                model.markSeen(session)
                                Opener.reveal(path: session.path)
@@ -212,9 +222,23 @@ private struct RowSkin: ViewModifier {
                     .fill(hovered ? Color.accentColor : Color.clear)
             )
             .foregroundStyle(hovered ? Color.white : Color.primary)
+            .environment(\.rowHighlighted, hovered)
             .contentShape(Rectangle())
             .onHover { hovered = $0 }
             .onTapGesture(perform: onClick)
+    }
+}
+
+/// Lets marks inside a row switch to white on the blue hover fill, where
+/// secondary grey and orange both drop below a readable contrast.
+private struct RowHighlightedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var rowHighlighted: Bool {
+        get { self[RowHighlightedKey.self] }
+        set { self[RowHighlightedKey.self] = newValue }
     }
 }
 
@@ -257,17 +281,11 @@ struct SessionRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 7) {
-            if session.isOrphan {
-                // No live session, so no status to show; keep the column so
-                // names line up with the other rows.
-                Color.clear.frame(width: 20, height: 19)
-            } else {
-                Image(systemName: session.status.symbolName)
-                    .font(.system(size: session.status == .working ? 7 : 13))
-                    .foregroundStyle(session.status.symbolColor)
-                    .opacity(session.status == .working ? 0.75 : 1)
-                    .frame(width: 20)
-            }
+            Image(systemName: session.status.symbolName)
+                .font(.system(size: session.status == .working ? 7 : 13))
+                .foregroundStyle(session.status.symbolColor)
+                .opacity(session.status == .working ? 0.75 : 1)
+                .frame(width: 20)
 
             ProjectGlyph(project: session.project)
 
@@ -284,34 +302,13 @@ struct SessionRow: View {
                             .lineLimit(1)
                     }
                 }
-                if let review = session.review {
-                    // The ask replaces the status line: it is why the row is
-                    // at the top, and the status symbol on the left still says
-                    // what the session is doing.
-                    Text(review.title)
-                        .font(.system(size: 11))
-                        .opacity(0.62)
-                        // Wraps instead of a one-line cut: a cut-off ask defeats
-                        // the point of reminding her what she asked for. The queue
-                        // tool caps titles at ~3 lines; the limit is only a guard
-                        // for files written by hand.
-                        .lineLimit(3)
-                        .truncationMode(.tail)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .multilineTextAlignment(.leading)
-                } else {
-                    Text("\(session.status.words) · \(Age.words(since: session.since))")
-                        .font(.system(size: 11))
-                        .opacity(0.62)
-                        .monospacedDigit()
-                }
+                Text(statusLine)
+                    .font(.system(size: 11))
+                    .opacity(0.62)
+                    .monospacedDigit()
             }
 
             Spacer(minLength: 4)
-
-            if let review = session.review {
-                PriorityMark(priority: review.priority)
-            }
 
             // Done, but not opened yet — like an unread letter.
             if unread {
@@ -322,18 +319,120 @@ struct SessionRow: View {
         }
         .modifier(RowSkin(onClick: onOpen))
     }
+
+    /// "Done · nothing for you · 1 h" keeps the age and still fits one line in
+    /// the 300 pt menu in Russian, the longer locale.
+    private var statusLine: String {
+        let age = Age.words(since: session.since)
+        return session.nothingForYou
+            ? "\(session.status.words) · \(L.string("status.nothingForYou")) · \(age)"
+            : "\(session.status.words) · \(age)"
+    }
+}
+
+/// The folder line of a queue group: icon, name, and the mark of its most
+/// urgent session. No checkmark — "Reviewed" belongs to a session, not a folder.
+private struct QueueFolderRow: View {
+    let group: QueueGroup
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 7) {
+            if let status = group.liveStatus {
+                // Same symbol, size and column as `SessionRow`.
+                Image(systemName: status.symbolName)
+                    .font(.system(size: status == .working ? 7 : 13))
+                    .foregroundStyle(status.symbolColor)
+                    .opacity(status == .working ? 0.75 : 1)
+                    .frame(width: 20)
+            } else {
+                Color.clear.frame(width: 20, height: 19)
+            }
+            ProjectGlyph(project: group.project)
+            Text(group.project.name)
+                .font(.system(size: 13, weight: .semibold))
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            // Same 16 x 16 box as the session rows' mark column, so the
+            // icons line up vertically.
+            PriorityMark(priority: group.priority)
+                .frame(width: 16, height: 16)
+        }
+        .modifier(RowSkin { Opener.reveal(path: group.path) })
+    }
+}
+
+/// One queued session under its folder. The text starts under the folder's
+/// name: status column 20 + glyph 19 + two gaps of 7 = 53 pt from the left.
+private struct QueueSessionRow: View {
+    let entry: ReviewEntry
+    let onReviewed: () -> Void
+    let onOpen: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 7) {
+            Color.clear.frame(width: 46, height: 1)
+
+            VStack(alignment: .leading, spacing: 1) {
+                // A step below the folder name (13 semibold): same family,
+                // lighter, so the folder still reads as the parent.
+                Text(entry.sessionTitle.isEmpty ? L.string("queue.session") : entry.sessionTitle)
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+                Text(entry.title)
+                    .font(.system(size: 11))
+                    .opacity(0.62)
+                    // Wraps instead of a one-line cut: a cut-off ask defeats
+                    // the point of reminding her what she asked for. The queue
+                    // tool caps titles at ~3 lines; the limit is only a guard
+                    // for files written by hand.
+                    .lineLimit(3)
+                    .truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+            }
+
+            Spacer(minLength: 4)
+
+            // The button takes the mark's place while hovered, in the same
+            // fixed box, so the row never changes width. A Button wins over
+            // the row's tap gesture, so it does not open the window.
+            ZStack {
+                if hovered {
+                    Button(action: onReviewed) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11, weight: .semibold))
+                            // The row is highlighted blue while hovered, so
+                            // the same white as the row's text (see RowSkin).
+                            .foregroundStyle(Color.white)
+                            .frame(width: 16, height: 16)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(L.string("queue.reviewed"))
+                } else {
+                    PriorityMark(priority: entry.priority)
+                }
+            }
+            .frame(width: 16, height: 16)
+        }
+        .onHover { hovered = $0 }
+        .modifier(RowSkin(onClick: onOpen))
+    }
 }
 
 /// Monochrome so the queue stays quiet; only "people" is allowed colour,
 /// because a deadline or someone waiting is the one thing that must stand out.
 private struct PriorityMark: View {
     let priority: ReviewEntry.Priority
+    @Environment(\.rowHighlighted) private var highlighted
 
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: 11))
-            .foregroundStyle(priority == .people ? AnyShapeStyle(Color.orange)
-                                                 : AnyShapeStyle(.secondary))
+            .foregroundStyle(highlighted ? AnyShapeStyle(Color.white)
+                             : priority == .people ? AnyShapeStyle(Color.orange)
+                             : AnyShapeStyle(.secondary))
             .help(L.string(helpKey))
     }
 

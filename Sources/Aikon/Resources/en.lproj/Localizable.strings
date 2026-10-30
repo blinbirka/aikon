@@ -4,6 +4,7 @@
 /* Session status words */
 "status.needsPermission" = "Needs permission";
 "status.needsAnswer" = "Needs answer";
+"status.nothingForYou" = "nothing for you";
 "status.finished" = "Done";
 "status.working" = "Working";
 
@@ -140,4 +141,6 @@
 "queue.title" = "Waiting for review";
 "queue.people" = "Deadline or people";
 "queue.blocking" = "Work is waiting on this";
+"queue.session" = "Session";
 "queue.quick" = "Quick look";
+"queue.reviewed" = "Reviewed — remove from queue";

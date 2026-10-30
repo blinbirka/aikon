@@ -27,9 +27,9 @@ final class PanelModel: ObservableObject {
     @Published private(set) var waiting: [Session] = []
     @Published private(set) var finished: [Session] = []
     @Published private(set) var working: [Session] = []
-    /// Rows with a review-queue entry, most urgent first. A queued session is
-    /// listed only here, not again in its status group above.
-    @Published private(set) var queued: [Session] = []
+    /// Folders with sessions in the review queue, most urgent first. A queued
+    /// folder is listed only here, not again in its status group below.
+    @Published private(set) var queued: [QueueGroup] = []
     @Published private(set) var idleProjects: [Project] = []
     @Published private(set) var pinnedProjects: [Project] = []
     @Published private(set) var limits: Limits?
@@ -66,6 +66,13 @@ final class PanelModel: ObservableObject {
         guard session.status == .finished else { return false }
         guard let openedAt = seen[session.id] else { return true }
         return session.since > openedAt
+    }
+
+    /// "Reviewed": delete the entry's file and rebuild now, so the row leaves
+    /// the block without waiting for the timer.
+    func markReviewed(_ entry: ReviewEntry) {
+        ReviewQueue.remove(entry)
+        refresh()
     }
 
     func markSeen(_ session: Session, now: Date = Date()) {
@@ -226,11 +233,18 @@ final class PanelModel: ObservableObject {
         // before queued rows are pulled out of these groups.
         counts = Counts(waiting: waiting.count, done: finished.count, busy: working.count)
         let merged = ReviewQueue.merge(sessions: sessions, entries: ReviewQueue.read())
-        queued = merged.queued
-        let queuedIDs = Set(merged.queued.map(\.id))
-        waiting  = waiting.filter  { !queuedIDs.contains($0.id) }
-        finished = finished.filter { !queuedIDs.contains($0.id) }
-        working  = working.filter  { !queuedIDs.contains($0.id) }
+        queued = merged.groups
+        let restIDs = Set(merged.rest.map(\.id))
+        waiting  = waiting.filter  { restIDs.contains($0.id) }
+        finished = finished.filter { restIDs.contains($0.id) }
+        working  = working.filter  { restIDs.contains($0.id) }
+
+        let markers = ReviewQueue.readClear()
+        finished = finished.map { s in
+            var copy = s
+            copy.nothingForYou = ReviewQueue.isNothingForYou(s, markers: markers)
+            return copy
+        }
 
         let openFolders = OpenWindows.folders()
         // Everything found here is offered in Settings too, so it can be named
@@ -242,7 +256,7 @@ final class PanelModel: ObservableObject {
         // menuMode, and never includes a folder already shown above.
         // An orphan queue row stands in for its folder, so the folder must not
         // be listed again as an idle or pinned project.
-        let queuedPaths = Set(merged.queued.map(\.path))
+        let queuedPaths = Set(merged.groups.map(\.path))
         idleProjects = ProjectMatching.idleProjects(config: config,
                                                      sessionPaths: Set(sessions.map(\.path)).union(queuedPaths),
                                                      openFolders: openFolders)
@@ -335,7 +349,6 @@ final class PanelModel: ObservableObject {
                 return copy
             }
         }
-        queued = fill(queued)
         waiting = fill(waiting)
         finished = fill(finished)
         working = fill(working)
