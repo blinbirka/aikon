@@ -26,12 +26,12 @@ enum TranscriptIndex {
     /// instead of "done". Decoding here is lenient instead — a broken fragment
     /// only corrupts its own line, and that line gets filtered out during JSON
     /// parsing anyway.
-    static func text(_ data: Data) -> String {
+    nonisolated static func text(_ data: Data) -> String {
         String(decoding: data, as: UTF8.self)
     }
 
     /// Looks for "cwd" in a chunk of text, parsing line by line.
-    static func findCWD(in data: Data) -> String? {
+    nonisolated static func findCWD(in data: Data) -> String? {
         for line in text(data).components(separatedBy: .newlines) {
             guard let d = line.data(using: .utf8),
                   let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
@@ -92,7 +92,7 @@ enum TranscriptIndex {
     /// tool response — also counts as work: Claude was called, no reply yet.
     /// nil means "there's no Claude entry at all in this chunk" — nothing to
     /// judge from.
-    static func working(inTail data: Data) -> Bool? {
+    nonisolated static func working(inTail data: Data) -> Bool? {
         for line in text(data).components(separatedBy: .newlines).reversed() {
             guard let raw = line.data(using: .utf8),
                   let object = try? JSONSerialization.jsonObject(with: raw)

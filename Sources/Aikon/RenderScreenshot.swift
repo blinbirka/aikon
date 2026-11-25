@@ -22,6 +22,31 @@ enum RenderScreenshot {
         return arguments[flagIndex + 1]
     }
 
+    /// The path after `--render-screenshot-server`: the server scenes, one
+    /// picture with the server reachable and a second, `<name>-offline.png`,
+    /// with it down.
+    static func serverOutputPath(in arguments: [String] = CommandLine.arguments) -> String? {
+        guard let flagIndex = arguments.firstIndex(of: "--render-screenshot-server"),
+              arguments.count > flagIndex + 1 else { return nil }
+        return arguments[flagIndex + 1]
+    }
+
+    @MainActor
+    static func runServer(to path: String) {
+        L.language = .en
+        let offlinePath = (path as NSString).deletingPathExtension + "-offline.png"
+        let scale = Self.outputWidth / ScreenshotComposition.canvasWidth
+        for (target, offline) in [(path, false), (offlinePath, true)] {
+            let composition = ScreenshotComposition(model: PanelModel.renderServerPreview(offline: offline))
+            guard let png = render(composition, width: ScreenshotComposition.canvasWidth, scale: scale),
+                  (try? png.write(to: URL(fileURLWithPath: target))) != nil else {
+                FileHandle.standardError.write(Data("render-screenshot-server: failed for \(target)\n".utf8))
+                exit(1)
+            }
+        }
+        exit(0)
+    }
+
     /// Renders `ScreenshotComposition` and writes it to `path`, then exits
     /// the process — this mode never falls through to the normal app.
     @MainActor

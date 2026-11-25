@@ -120,7 +120,7 @@
 "settings.about.qa1.question" = "Откуда Aikon берёт статусы?";
 "settings.about.qa1.answer" = "Из транскриптов сессий Claude Code, папка задаётся в настройках, по умолчанию ~/.claude/projects; список открытых папок берётся у самого VS Code.";
 "settings.about.qa2.question" = "Уходит ли что-нибудь в сеть?";
-"settings.about.qa2.answer" = "Только запрос к GitHub за номером последней версии, не чаще раза в три дня. Проверку можно выключить в настройках. Больше ничего наружу не уходит: ни аналитики, ни имён проектов, ни текста сессий.";
+"settings.about.qa2.answer" = "Запрос к GitHub за номером последней версии, не чаще раза в три дня (его можно выключить в настройках). И только если вы включите это в настройках, одно ssh-соединение в минуту с вашим собственным сервером. Больше ничего наружу не уходит: ни аналитики, ни текста сессий. Отметка «Просмотрено» на серверной записи удаляет этот файл на вашем сервере.";
 "settings.about.qa3.question" = "Почему в меню не все мои папки?";
 "settings.about.qa3.answer" = "Показываются те, где идёт сессия, плюс закреплённые.";
 "settings.about.qa4.question" = "Почему статусы не различаются?";
@@ -144,3 +144,21 @@
 "queue.session" = "Сессия";
 "queue.quick" = "Быстро посмотреть";
 "queue.reviewed" = "Посмотрела — убрать из очереди";
+
+"place.mac" = "На этом маке";
+"place.server" = "На сервере";
+"place.openMac" = "Открыть на маке";
+"place.openServer" = "Открыть на сервере";
+"server.offline" = "Сервер недоступен";
+"server.offline.seenMinutes" = "Сервер недоступен · был %d мин назад";
+"server.offline.seenHours" = "Сервер недоступен · был %d ч назад";
+"server.offline.seenDays" = "Сервер недоступен · был %d дн назад";
+"server.status.off" = "Выключен";
+"server.status.reachable" = "Доступен";
+"settings.group.server" = "Сервер";
+"settings.server.enable" = "Показывать проекты с моего сервера";
+"settings.server.host" = "Хост (имя из ~/.ssh/config)";
+"settings.server.host.placeholder" = "my-server";
+"settings.server.hint" = "Раз в минуту Aikon подключается по ssh к вашему серверу. Читает только, кроме удаления просмотренной записи. Статус оттуда может опаздывать на минуты.";
+"settings.server.pair.break" = "Разорвать пару";
+"settings.server.pair.restore" = "Восстановить пару";

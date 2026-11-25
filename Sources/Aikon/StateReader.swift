@@ -1,6 +1,6 @@
 import Foundation
 
-struct StateFile {
+struct StateFile: Equatable {
     let uuid: String
     let status: SessionStatus
     let at: Date
@@ -74,12 +74,18 @@ enum StateReader {
     /// The event time lives INSIDE the file (unix timestamp). If it can't be
     /// read, fall back to mtime.
     static func eventTime(_ url: URL) -> Date {
-        if let text = try? String(contentsOf: url, encoding: .utf8),
-           let secs = TimeInterval(text.trimmingCharacters(in: .whitespacesAndNewlines)) {
+        let text = try? String(contentsOf: url, encoding: .utf8)
+        let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+        return eventTime(content: text, modified: (attrs?[.modificationDate] as? Date) ?? .distantPast)
+    }
+
+    /// The same rule for a state file whose text was read somewhere else (the
+    /// server dump), so both sides decide an event time identically.
+    static func eventTime(content: String?, modified: Date) -> Date {
+        if let secs = content.flatMap({ TimeInterval($0.trimmingCharacters(in: .whitespacesAndNewlines)) }) {
             return Date(timeIntervalSince1970: secs)
         }
-        let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
-        return (attrs?[.modificationDate] as? Date) ?? .distantPast
+        return modified
     }
 
     static func latest(_ files: [StateFile]) -> StateFile? {

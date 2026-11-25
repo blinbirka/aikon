@@ -34,6 +34,67 @@ enum Opener {
         open(absolute: project.path)
     }
 
+    // MARK: - Server (Remote-SSH)
+
+    /// `<host>` must be a plain ssh alias and `path` an absolute path with no
+    /// control characters. Both go to a process as separate arguments, never
+    /// through a shell, but a bad value is still refused here: the host is the
+    /// user's own setting and the path comes from the server.
+    nonisolated static func isSafeRemote(host: String, path: String) -> Bool {
+        guard ServerCommand.isValidHost(host), path.hasPrefix("/"), path.utf8.count <= 1024 else { return false }
+        return !path.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x7f }
+    }
+
+    /// The editor CLI's arguments for a folder on the server, nil if unsafe.
+    nonisolated static func remoteArguments(host: String, path: String) -> [String]? {
+        guard isSafeRemote(host: host, path: path) else { return nil }
+        return ["--remote", "ssh-remote+\(host)", path]
+    }
+
+    /// The fallback when the CLI shim is missing: the editor's own URL handler.
+    nonisolated static func remoteURL(host: String, path: String, scheme: String = "vscode") -> URL? {
+        guard isSafeRemote(host: host, path: path),
+              let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
+        return URL(string: "\(scheme)://vscode-remote/ssh-remote+\(host)\(encoded)")
+    }
+
+    /// Opens a folder on the server in a Remote-SSH window.
+    static func revealServer(host: String, path: String) {
+        guard let arguments = remoteArguments(host: host, path: path) else {
+            FileHandle.standardError.write(Data("panel: refusing to open an unsafe server target\n".utf8))
+            return
+        }
+        guard let editor = Editor.preferred() else {
+            FileHandle.standardError.write(Data("panel: no VS Code-family editor installed\n".utf8))
+            return
+        }
+        let cli = editor.appURL.appending(path: "Contents/Resources/app/bin/\(editor.cliName)")
+        if FileManager.default.isExecutableFile(atPath: cli.path) {
+            let process = Process()
+            process.executableURL = cli
+            process.arguments = arguments
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            if (try? process.run()) != nil {
+                bringForward(editor)
+                return
+            }
+        }
+        if let url = remoteURL(host: host, path: path, scheme: editor.urlScheme) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    /// The server twin of `revealSession`: the remote folder first, then, after
+    /// the same delay, the extension's URL for the session.
+    static func revealServerSession(host: String, path: String, sessionID: String?) {
+        revealServer(host: host, path: path)
+        guard let sessionID, let url = sessionURL(id: sessionID) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     /// Which path to use to call VS Code. nil means the folder is no longer on
     /// disk: it could have been renamed or deleted while the window was open, and
     /// in that case `code` would open an empty window at a nonexistent path

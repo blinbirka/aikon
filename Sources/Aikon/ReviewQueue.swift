@@ -16,7 +16,9 @@ struct ReviewEntry: Equatable, Decodable {
     let sessionID: String?
     /// The tab name in VS Code; may be empty.
     let sessionTitle: String
-    let cwd: String
+    /// For a server entry in a paired project this is the Mac folder (see
+    /// `ServerSnapshot.entries`), so entries from both machines group together.
+    var cwd: String
     let project: String
     let title: String
     let priority: Priority
@@ -25,9 +27,17 @@ struct ReviewEntry: Equatable, Decodable {
     /// The file this entry was read from, so "Reviewed" deletes exactly it.
     /// Not part of the JSON.
     var file: URL?
+    /// Where the file lives. A server entry has no local `file`; `remoteID` is
+    /// its file name without ".json", already validated by `ServerCommand`
+    /// (nil when the name was not safe to hand to a shell, so it cannot be
+    /// deleted from here).
+    var place: Place = .mac
+    var remoteID: String?
+    /// Where a server entry's `cwd` was originally written.
+    var serverPath: String?
 
     /// Tie-break key: the file name, else the session id, else the folder.
-    var stableKey: String { file?.path ?? sessionID ?? cwd }
+    var stableKey: String { file?.path ?? remoteID.map { "server:" + $0 } ?? sessionID ?? cwd }
 
     private enum Keys: String, CodingKey {
         case cwd, project, title, priority, rank, added
@@ -81,11 +91,17 @@ enum ReviewQueue {
                 return isDir != true
             }
             .compactMap { url in
-                guard var e = try? JSONDecoder().decode(ReviewEntry.self,
-                                                        from: Data(contentsOf: url)) else { return nil }
+                guard var e = decode(try? Data(contentsOf: url)) else { return nil }
                 e.file = url
                 return e
             }
+    }
+
+    /// One entry from its JSON text; nil for anything that is not an entry.
+    /// Shared by the local folder reader and the server dump parser.
+    static func decode(_ data: Data?) -> ReviewEntry? {
+        guard let data else { return nil }
+        return try? JSONDecoder().decode(ReviewEntry.self, from: data)
     }
 
     @MainActor static func read() -> [ReviewEntry] { read(from: dir) }
@@ -103,17 +119,22 @@ enum ReviewQueue {
     /// "Nothing for you" markers: normalized folder → latest `at`. Written by an
     /// outside hook when a session finished and said it needs nothing from her.
     static func readClear(from dir: URL) -> [String: Double] {
-        struct Marker: Decodable { let cwd: String; let at: Double }
         let urls = (try? FileManager.default.contentsOfDirectory(
             at: dir, includingPropertiesForKeys: nil)) ?? []
         var out: [String: Double] = [:]
         for url in urls where url.pathExtension == "json" {
-            guard let m = try? JSONDecoder().decode(Marker.self, from: Data(contentsOf: url))
-            else { continue }
+            guard let m = decodeMarker(try? Data(contentsOf: url)) else { continue }
             let key = ProjectMatching.normalize(m.cwd)
             out[key] = max(out[key] ?? 0, m.at)
         }
         return out
+    }
+
+    struct ClearMarker: Decodable { let cwd: String; let at: Double }
+
+    static func decodeMarker(_ data: Data?) -> ClearMarker? {
+        guard let data else { return nil }
+        return try? JSONDecoder().decode(ClearMarker.self, from: data)
     }
 
     @MainActor static func readClear() -> [String: Double] { readClear(from: clearDir) }

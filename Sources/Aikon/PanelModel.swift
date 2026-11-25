@@ -43,6 +43,9 @@ final class PanelModel: ObservableObject {
     /// nothing newer than what's running. Recomputed on every refresh from
     /// whatever `UpdateChecker` last found — see `checkForUpdate()`.
     @Published private(set) var availableUpdate: String?
+    /// Project places for the Mac and the server, paired by folder name.
+    @Published private(set) var places: [ProjectPlaces] = []
+    @Published private(set) var serverStatus: ServerStatus = .off
 
     /// What's already been opened: session id → when it was opened. Survives a
     /// restart. Loaded from `defaults` in `init`, since the initial value
@@ -61,6 +64,13 @@ final class PanelModel: ObservableObject {
     /// never touch the real daemon or leave a file behind.
     private var defaults: UnreadStore = UserDefaults.standard
 
+    /// The server answered the last time it was asked.
+    var serverOnline: Bool { serverStatus.enabled && serverStatus.reachable }
+
+    func targets(path: String, primary: Place = .mac, serverPath: String? = nil) -> OpenTargets {
+        OpenTargets.make(path: path, primary: primary, serverPath: serverPath, places: places)
+    }
+
     /// Dot on the right: the session is done, and it hasn't been opened yet.
     func isUnread(_ session: Session) -> Bool {
         guard session.status == .finished else { return false }
@@ -71,8 +81,21 @@ final class PanelModel: ObservableObject {
     /// "Reviewed": delete the entry's file and rebuild now, so the row leaves
     /// the block without waiting for the timer.
     func markReviewed(_ entry: ReviewEntry) {
-        ReviewQueue.remove(entry)
+        guard entry.place == .server else {
+            ReviewQueue.remove(entry)
+            refresh()
+            return
+        }
+        Task { await markReviewedOnServer(entry) }
+    }
+
+    /// Optimistic: the row leaves at once. If the delete fails the entry comes
+    /// back on the next poll, which is honest — it is still on the server.
+    func markReviewedOnServer(_ entry: ReviewEntry) async {
+        guard let id = entry.remoteID, let host = serverSnapshot?.host else { return }
+        serverSnapshot?.queue.removeAll { $0.remoteID == id }
         refresh()
+        _ = await serverClient.deleteQueueEntry(host: host, id: id)
     }
 
     func markSeen(_ session: Session, now: Date = Date()) {
@@ -87,6 +110,16 @@ final class PanelModel: ObservableObject {
     private var sweptAt: Date = .distantPast
 
     private let git = GitBranch()
+
+    // Server side. The snapshot outlives a failed poll on purpose: offline
+    // means "stale", not "gone".
+    let serverClient: ServerClient
+    private let macProjects: () -> (root: String, names: [String])
+    private(set) var serverSnapshot: ServerSnapshot?
+    private var serverReachable = false
+    private var serverLastPollAt: Date = .distantPast
+    private var serverPollTask: Task<Void, Never>?
+    private static let serverInterval: TimeInterval = 60
     private var branchCache: [String: String] = [:]
     private var timer: Timer?
     let configStore: ConfigStore
@@ -104,8 +137,12 @@ final class PanelModel: ObservableObject {
     ///     `refresh()` itself, exactly when it wants a pass, instead of
     ///     racing a real background timer it has no handle to stop.
     init(configStore: ConfigStore = ConfigStore(), defaults: UnreadStore = UserDefaults.standard,
+         serverClient: ServerClient = ServerClient(),
+         macProjects: @escaping () -> (root: String, names: [String]) = PanelModel.listMacProjects,
          startRefreshing: Bool = true) {
         self.configStore = configStore
+        self.serverClient = serverClient
+        self.macProjects = macProjects
         self.defaults = defaults
         let raw = defaults.dictionary(forKey: "seenSessions") as? [String: Double]
         seen = (raw ?? [:]).mapValues { Date(timeIntervalSince1970: $0) }
@@ -123,6 +160,8 @@ final class PanelModel: ObservableObject {
     /// `UserDefaults`, for the same reason. Every published property below is
     /// filled in by hand instead. Used only by `renderPreview()`.
     private init(demo: Void) {
+        serverClient = ServerClient()
+        macProjects = { ("", []) }
         configStore = ConfigStore(
             fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("aikon-render-config.json"),
             openFolders: { [] },
@@ -165,6 +204,59 @@ final class PanelModel: ObservableObject {
         model.counts = Counts(waiting: model.waiting.count,
                               done: model.finished.count,
                               busy: model.working.count)
+        return model
+    }
+
+    /// Like `renderPreview`, with the server switched on: a paired project that
+    /// waits on the server while it works on the Mac, a Mac-only project, a
+    /// server-only project, and a queue folder with one Mac and one server
+    /// entry. `offline` greys the server parts the way the live menu does.
+    static func renderServerPreview(offline: Bool = false) -> PanelModel {
+        let now = Date()
+        func ago(_ m: Double) -> Date { now.addingTimeInterval(-m * 60) }
+        func project(_ name: String, onServer: Bool = false) -> Project {
+            Project(path: "/demo/\(name)", name: name, emoji: nil, iconPath: nil, onServer: onServer)
+        }
+        let model = PanelModel(demo: ())
+        model.serverStatus = ServerStatus(enabled: true, host: "demo-server",
+                                          reachable: !offline,
+                                          lastSeen: offline ? ago(7) : now)
+        model.places = [
+            ProjectPlaces(name: "Website", macPath: "/demo/Website",
+                          serverPath: "/home/demo/Projects/Website", unpaired: false),
+            ProjectPlaces(name: "Notes", macPath: "/demo/Notes", serverPath: nil, unpaired: false),
+            ProjectPlaces(name: "Pipeline", macPath: nil,
+                          serverPath: "/demo/Pipeline", unpaired: false),
+        ]
+        // Paired: the server waits for her, the Mac is still working.
+        var website = Session(id: "demo-website-server", path: "/demo/Website", status: .needsAnswer,
+                              since: ago(3), touched: ago(3), project: project("Website"), branch: "main")
+        website.place = .server
+        website.serverPath = "/home/demo/Projects/Website"
+        website.other = PlaceStatus(Session(id: "demo-website-mac", path: "/demo/Website",
+                                            status: .working, since: ago(1), touched: ago(1)))
+        let notes = Session(id: "demo-notes", path: "/demo/Notes", status: .finished,
+                            since: ago(12), touched: ago(12), project: project("Notes"), branch: "main")
+        var pipeline = Session(id: "demo-pipeline", path: "/demo/Pipeline", status: .needsPermission,
+                               since: ago(5), touched: ago(5), project: project("Pipeline", onServer: true),
+                               branch: "nightly")
+        pipeline.place = .server
+        pipeline.serverPath = "/demo/Pipeline"
+        model.waiting = [website, pipeline]
+        model.finished = [notes]
+
+        var serverEntry = ReviewEntry(cwd: "/demo/Docs", project: "Docs", title: "Check the new onboarding copy",
+                                      priority: .blocking, rank: 2, added: ago(9).timeIntervalSince1970,
+                                      sessionID: "demo-docs-server", sessionTitle: "Copy review")
+        serverEntry.place = .server
+        serverEntry.serverPath = "/home/demo/Projects/Docs"
+        let macEntry = ReviewEntry(cwd: "/demo/Docs", project: "Docs", title: "Pick a header for the changelog",
+                                   priority: .quick, rank: 3, added: ago(4).timeIntervalSince1970,
+                                   sessionID: "demo-docs-mac", sessionTitle: "Changelog")
+        model.queued = [QueueGroup(key: "/demo/Docs", path: "/demo/Docs", project: project("Docs"),
+                                   entries: [serverEntry, macEntry])]
+        model.pinnedProjects = [project("Sandbox"), project("Batch jobs", onServer: true)]
+        model.counts = Counts(waiting: 2, done: 1, busy: 0)
         return model
     }
 
@@ -219,12 +311,27 @@ final class PanelModel: ObservableObject {
                                     branch: branchCache[entry.path]))
         }
 
+        let mac = macProjects()
+        serverTick(config: config, now: now)
+        places = ProjectPlaces.build(macRoot: mac.root, macNames: mac.names,
+                                     serverHome: serverSnapshot?.home ?? "", serverNames: serverSnapshot?.projectNames ?? [],
+                                     unpaired: Set(config.server.unpairedProjects))
+        if let snap = serverSnapshot {
+            for var s in snap.sessions(places: places, project: { ProjectMatching.knownProject(at: $0, config: lookup) }) {
+                s.branch = nil
+                sessions.append(s)
+            }
+        }
+
         // Claude Code creates a separate session file not just per window: service
         // launches and background-task wakeups get their own transcript too. Because
         // of this, one project could show up as three separate rows. The click still
         // leads to the same folder either way, so only one row is kept per project —
         // see `representative(of:)` for which one.
-        sessions = Dictionary(grouping: sessions, by: \.path).values.compactMap(Self.representative(of:))
+        sessions = Dictionary(grouping: sessions, by: { "\($0.place)|\($0.path)" }).values.compactMap(Self.representative(of:))
+        // A paired project working on one machine and waiting on the other is
+        // still one project: one row, with the other machine's state attached.
+        sessions = PlaceStatus.merge(sessions)
         // waiting — newest to oldest, the one that just called out is on top
         waiting  = sessions.filter { $0.status.waitsForHer }.sorted { $0.since > $1.since }
         finished = sessions.filter { $0.status == .finished }.sorted { $0.since > $1.since }
@@ -232,7 +339,7 @@ final class PanelModel: ObservableObject {
         // The menu-bar counts describe session states, so they are taken
         // before queued rows are pulled out of these groups.
         counts = Counts(waiting: waiting.count, done: finished.count, busy: working.count)
-        let merged = ReviewQueue.merge(sessions: sessions, entries: ReviewQueue.read())
+        let merged = ReviewQueue.merge(sessions: sessions, entries: ReviewQueue.read() + (serverSnapshot?.entries(places: places) ?? []))
         queued = merged.groups
         let restIDs = Set(merged.rest.map(\.id))
         waiting  = waiting.filter  { restIDs.contains($0.id) }
@@ -240,9 +347,10 @@ final class PanelModel: ObservableObject {
         working  = working.filter  { restIDs.contains($0.id) }
 
         let markers = ReviewQueue.readClear()
+        let serverMarkers = serverSnapshot?.clearMarkers(places: places) ?? [:]
         finished = finished.map { s in
             var copy = s
-            copy.nothingForYou = ReviewQueue.isNothingForYou(s, markers: markers)
+            copy.nothingForYou = ReviewQueue.isNothingForYou(s, markers: s.place == .server ? serverMarkers : markers)
             return copy
         }
 
@@ -250,7 +358,9 @@ final class PanelModel: ObservableObject {
         // Everything found here is offered in Settings too, so it can be named
         // and given an icon without being added by hand. The menu below still
         // works from `config`, read before this, and nothing found is pinned.
-        configStore.adoptFound(sessions.map(\.path).sorted() + openFolders.sorted())
+        configStore.adoptFound(sessions.filter { $0.place == .mac }.map(\.path).sorted() + openFolders.sorted(),
+                               serverPaths: config.server.isActive
+                                   ? Set(sessions.filter { $0.place == .server && $0.serverPath == $0.path }.map(\.path)).sorted() : [])
 
         // Folders open in VS Code with no session of their own — governed by
         // menuMode, and never includes a folder already shown above.
@@ -296,7 +406,7 @@ final class PanelModel: ObservableObject {
             Task { await checkForUpdate() }
         }
 
-        Task { await refreshBranches(for: sessions.map(\.path)) }
+        Task { await refreshBranches(for: sessions.filter { $0.place == .mac }.map(\.path)) }
     }
 
     /// What to show when a folder has several sessions — a service launch,
@@ -345,12 +455,73 @@ final class PanelModel: ObservableObject {
         func fill(_ list: [Session]) -> [Session] {
             list.map { session in
                 var copy = session
-                copy.branch = branchCache[session.path]
+                if session.place == .mac { copy.branch = branchCache[session.path] }
                 return copy
             }
         }
         waiting = fill(waiting)
         finished = fill(finished)
         working = fill(working)
+    }
+
+    // MARK: Server
+
+    /// Default Mac project listing: visible folders of ~/Projects.
+    nonisolated static func listMacProjects() -> (root: String, names: [String]) {
+        let root = NSHomeDirectory() + "/Projects"
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: root))?
+            .filter { !$0.hasPrefix(".") && (try? URL(fileURLWithPath: root + "/" + $0).resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+            .sorted() ?? []
+        return (root, names)
+    }
+
+    /// Called from every refresh; starts a poll only when one is due.
+    private func serverTick(config: AppConfig, now: Date) {
+        let server = config.server
+        guard server.isActive else {
+            serverSnapshot = nil
+            serverReachable = false
+            serverPollTask?.cancel()
+            serverPollTask = nil
+            serverLastPollAt = .distantPast
+            serverStatus = .off
+            return
+        }
+        if let snap = serverSnapshot, snap.host != server.host {
+            serverSnapshot = nil
+            serverReachable = false
+        }
+        if serverPollTask == nil, now.timeIntervalSince(serverLastPollAt) >= Self.serverInterval {
+            serverLastPollAt = now
+            let host = server.host
+            serverPollTask = Task { [weak self] in
+                await self?.pollServer(host: host)
+                self?.serverPollTask = nil
+            }
+        }
+        serverStatus = ServerStatus(enabled: true, host: server.host,
+                                    reachable: serverReachable, lastSeen: serverSnapshot?.fetchedAt)
+    }
+
+    /// One poll. A failure keeps the last snapshot and only flips `reachable`.
+    func pollServer(host: String) async {
+        serverLastPollAt = Date()
+        let result = await serverClient.fetchDump(host: host)
+        switch result {
+        case .failure(.busy): return
+        case .failure: serverReachable = false
+        case .success(let text):
+            if let snap = ServerDump.parse(text, host: host, now: Date()) {
+                serverSnapshot = snap
+                serverReachable = true
+            } else {
+                serverReachable = false
+            }
+        }
+        // Only if the setting still says the same thing — the poll can outlive a toggle.
+        guard configStore.config.server.isActive, configStore.config.server.host == host else { return }
+        serverStatus = ServerStatus(enabled: true, host: host,
+                                    reachable: serverReachable, lastSeen: serverSnapshot?.fetchedAt)
+        refresh()
     }
 }

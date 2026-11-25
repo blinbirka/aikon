@@ -47,6 +47,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 
 struct SettingsView: View {
     @ObservedObject var configStore: ConfigStore
+    @ObservedObject var panel: PanelModel
     @State private var section: SettingsSection = .settings
 
     var body: some View {
@@ -67,10 +68,10 @@ struct SettingsView: View {
                 case .projects:
                     // Built and styled by a different task — this is just
                     // the existing tab, wired into the new shell.
-                    ProjectsSettingsTab(configStore: configStore)
+                    ProjectsSettingsTab(configStore: configStore, panel: panel)
                 case .settings:
                     ScrollView {
-                        SettingsSectionView(configStore: configStore)
+                        SettingsSectionView(configStore: configStore, panel: panel)
                             .padding(Theme.Spacing.xl)
                     }
                 case .about:
@@ -260,6 +261,8 @@ private struct SocialButton<Icon: View>: View {
 
 struct SettingsSectionView: View {
     @ObservedObject var configStore: ConfigStore
+    @ObservedObject var panel: PanelModel
+    @State private var hostDraft = ""
 
     @State private var launchAtLoginEnabled = LoginItem.isEnabled
     @State private var launchAtLoginError: String?
@@ -270,6 +273,7 @@ struct SettingsSectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
             generalGroup
+            serverGroup
             statusesGroup
             filesGroup
         }
@@ -288,6 +292,59 @@ struct SettingsSectionView: View {
                 checkForUpdatesRow
             }
         }
+    }
+
+    // MARK: Server
+
+    private var serverGroup: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            GroupHeader(titleKey: "settings.group.server")
+            Card {
+                HStack {
+                    Text(L.string("settings.server.enable"))
+                        .font(.system(size: Theme.FontSize.body))
+                        .foregroundStyle(Theme.textPrimary)
+                    Spacer()
+                    Toggle("", isOn: Binding(
+                        get: { configStore.config.server.enabled },
+                        set: { configStore.setServerEnabled($0) }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                }
+                .padding(.horizontal, Theme.Spacing.lg)
+                .padding(.vertical, Theme.Spacing.md)
+                CardDivider()
+                HStack {
+                    Text(L.string("settings.server.host"))
+                        .font(.system(size: Theme.FontSize.body))
+                        .foregroundStyle(Theme.textPrimary)
+                    Spacer()
+                    // Commits on Return or when focus leaves: every keystroke
+                    // would otherwise start an ssh to a half-typed name.
+                    TextField(L.string("settings.server.host.placeholder"), text: $hostDraft)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 200)
+                        .onSubmit { configStore.setServerHost(hostDraft) }
+                        .disabled(!configStore.config.server.enabled)
+                }
+                .padding(.horizontal, Theme.Spacing.lg)
+                .padding(.vertical, Theme.Spacing.md)
+                CardDivider()
+                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                    Text(panel.serverStatus.settingsLine())
+                        .font(.system(size: Theme.FontSize.small))
+                        .foregroundStyle(Theme.textDim)
+                    Text(L.string("settings.server.hint"))
+                        .font(.system(size: Theme.FontSize.small))
+                        .foregroundStyle(Theme.textFaint)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Theme.Spacing.lg)
+                .padding(.vertical, Theme.Spacing.md)
+            }
+        }
+        .onAppear { hostDraft = configStore.config.server.host }
     }
 
     private var languageRow: some View {

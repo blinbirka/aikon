@@ -10,9 +10,13 @@ struct ProjectConfig: Codable, Equatable {
     var iconPath: String?
     var pinned: Bool
     var hidden: Bool
+    /// The folder lives on the server, not on this Mac. Such a project is only
+    /// listed while the server is switched on.
+    var onServer: Bool
 
     init(path: String, name: String, emoji: String? = nil, iconPath: String? = nil,
-         pinned: Bool = false, hidden: Bool = false) {
+         pinned: Bool = false, hidden: Bool = false, onServer: Bool = false) {
+        self.onServer = onServer
         self.path = path
         self.name = name
         self.emoji = emoji
@@ -22,7 +26,7 @@ struct ProjectConfig: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case path, name, emoji, iconPath, pinned, hidden
+        case path, name, emoji, iconPath, pinned, hidden, onServer
     }
 
     // Custom decoding so an older config that's missing a field (e.g. a config
@@ -35,6 +39,7 @@ struct ProjectConfig: Codable, Equatable {
         iconPath = try c.decodeIfPresent(String.self, forKey: .iconPath)
         pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
         hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
+        onServer = try c.decodeIfPresent(Bool.self, forKey: .onServer) ?? false
     }
 }
 
@@ -95,6 +100,8 @@ struct AppConfig: Codable, Equatable {
     /// adds whatever the menu finds, and without this a removed project would
     /// be back on the next refresh. Adding one by hand takes it off again.
     var forgottenPaths: [String]
+    /// Sessions on another machine over ssh; off unless the user turns it on.
+    var server: ServerConfig
 
     static let defaultSessionsPath = "~/.claude/projects"
 
@@ -108,7 +115,8 @@ struct AppConfig: Codable, Equatable {
          checkForUpdates: Bool = true,
          lastUpdateCheckAt: Date? = nil,
          latestKnownVersion: String? = nil,
-         forgottenPaths: [String] = []) {
+         forgottenPaths: [String] = [],
+         server: ServerConfig = ServerConfig()) {
         self.version = version
         self.menuMode = menuMode
         self.language = language
@@ -120,6 +128,7 @@ struct AppConfig: Codable, Equatable {
         self.lastUpdateCheckAt = lastUpdateCheckAt
         self.latestKnownVersion = latestKnownVersion
         self.forgottenPaths = forgottenPaths
+        self.server = server
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -127,7 +136,7 @@ struct AppConfig: Codable, Equatable {
         // here so decoding can still find it in a config written by an
         // older version of the app (see `init(from:)` below).
         case version, menuMode, showAllVSCodeWindows, language, launchAtLogin, sessionsPath, projects, recentEmojis,
-             checkForUpdates, lastUpdateCheckAt, latestKnownVersion, forgottenPaths
+             checkForUpdates, lastUpdateCheckAt, latestKnownVersion, forgottenPaths, server
     }
 
     // Every field falls back to its default when missing, so a config file
@@ -165,6 +174,7 @@ struct AppConfig: Codable, Equatable {
         lastUpdateCheckAt = try c.decodeIfPresent(Date.self, forKey: .lastUpdateCheckAt)
         latestKnownVersion = try c.decodeIfPresent(String.self, forKey: .latestKnownVersion)
         forgottenPaths = try c.decodeIfPresent([String].self, forKey: .forgottenPaths) ?? []
+        server = (try? c.decodeIfPresent(ServerConfig.self, forKey: .server)) ?? ServerConfig()
     }
 
     // Written by hand (rather than relying on synthesis) because
@@ -183,6 +193,7 @@ struct AppConfig: Codable, Equatable {
         try c.encodeIfPresent(lastUpdateCheckAt, forKey: .lastUpdateCheckAt)
         try c.encodeIfPresent(latestKnownVersion, forKey: .latestKnownVersion)
         try c.encode(forgottenPaths, forKey: .forgottenPaths)
+        try c.encode(server, forKey: .server)
     }
 
     /// First launch, no config file yet: seed one from what's actually visible

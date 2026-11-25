@@ -120,7 +120,7 @@
 "settings.about.qa1.question" = "Where do the statuses come from?";
 "settings.about.qa1.answer" = "From Claude Code session transcripts, in the folder set in Settings (~/.claude/projects by default); the list of open folders comes straight from VS Code.";
 "settings.about.qa2.question" = "Does anything get sent over the network?";
-"settings.about.qa2.answer" = "Only a request to GitHub for the latest version number, at most once every three days. You can turn that off in Settings. Nothing else goes out: no analytics, no project names, no session text.";
+"settings.about.qa2.answer" = "A request to GitHub for the latest version number, at most once every three days (you can turn that off in Settings). And, only if you switch it on in Settings, one ssh connection a minute to your own server. Nothing else goes out: no analytics, no project names sent anywhere, no session text. Marking a server entry Reviewed deletes that file on your server.";
 "settings.about.qa3.question" = "Why aren't all my folders in the menu?";
 "settings.about.qa3.answer" = "Only folders with an active session, plus any you've pinned.";
 "settings.about.qa4.question" = "Why don't statuses look different from each other?";
@@ -144,3 +144,21 @@
 "queue.session" = "Session";
 "queue.quick" = "Quick look";
 "queue.reviewed" = "Reviewed — remove from queue";
+
+"place.mac" = "On this Mac";
+"place.server" = "On the server";
+"place.openMac" = "Open on this Mac";
+"place.openServer" = "Open on the server";
+"server.offline" = "Server offline";
+"server.offline.seenMinutes" = "Server offline · seen %d min ago";
+"server.offline.seenHours" = "Server offline · seen %d h ago";
+"server.offline.seenDays" = "Server offline · seen %d d ago";
+"server.status.off" = "Off";
+"server.status.reachable" = "Reachable";
+"settings.group.server" = "Server";
+"settings.server.enable" = "Show projects from my server";
+"settings.server.host" = "Host (name from ~/.ssh/config)";
+"settings.server.host.placeholder" = "my-server";
+"settings.server.hint" = "Once a minute Aikon connects over ssh to your own server, read-only except for removing a reviewed entry. Status there can lag by minutes.";
+"settings.server.pair.break" = "Break pair";
+"settings.server.pair.restore" = "Restore pair";

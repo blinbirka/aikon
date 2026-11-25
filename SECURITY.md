@@ -33,11 +33,19 @@ This is what the code does, not a promise beyond what's checked in:
   "Reviewed" button removes that session's file. Clicking a queued session
   also hands a local `vscode://anthropic.claude-code/open?session=<id>` URL to
   macOS, which passes it to VS Code; it is not a network request.
-- It makes exactly one network request: an unauthenticated `GET` to
+- It makes one network request of its own: an unauthenticated `GET` to
   `api.github.com` to check for the latest release, at most once every three
   days. It carries no auth header, no cookies, and no body. It can be
   switched off entirely in Settings. Off means no request is made, not
   "made and ignored".
+- Only if you switch it on in Settings (Server, off by default), it opens one
+  `ssh` connection a minute to your own server. The host is an alias from your
+  `~/.ssh/config`, validated before it becomes an argument (no leading dash, no
+  spaces or shell characters); the script it runs is sent over stdin, not
+  built from file contents. It reads session state, project folder names and
+  the review queue there, and pressing "Reviewed" on a server entry deletes
+  that one file on the server (the entry id is validated first). Nothing is
+  sent to anyone but that server. Off means no connection is made.
 - It sends no telemetry and no analytics of any kind.
 - Before it registers its session-status hook, it backs up
   `~/.claude/settings.json` and only then adds its own hook entry, leaving

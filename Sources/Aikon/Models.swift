@@ -38,4 +38,11 @@ struct Session: Identifiable, Equatable {
     var branch: String?
     /// Finished, and the session said it needs nothing from her.
     var nothingForYou = false
+    /// Which machine runs it. For a server session in a paired project `path`
+    /// is the Mac folder (so both machines' sessions sit under one project);
+    /// `serverPath` is where it really runs.
+    var place: Place = .mac
+    var serverPath: String?
+    /// The same project's session on the other machine, when there is one.
+    var other: PlaceStatus?
 }

@@ -15,7 +15,7 @@ final class AikonAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.applicationIconImage = AppIcon.image
-        settings = SettingsWindowCoordinator(configStore: model.configStore)
+        settings = SettingsWindowCoordinator(configStore: model.configStore, panel: model)
         statusBar = StatusBarController(model: model)
     }
 

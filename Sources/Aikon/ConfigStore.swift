@@ -132,6 +132,30 @@ final class ConfigStore: ObservableObject {
         save()
     }
 
+    func setServerEnabled(_ value: Bool) {
+        var updated = config
+        updated.server.enabled = value
+        config = updated
+        save()
+    }
+
+    func setServerHost(_ value: String) {
+        var updated = config
+        updated.server.host = value.trimmingCharacters(in: .whitespaces)
+        config = updated
+        save()
+    }
+
+    /// Breaks (`paired: false`) or restores the pairing of one project name.
+    func setPaired(_ name: String, paired: Bool) {
+        var updated = config
+        updated.server.unpairedProjects.removeAll { $0 == name }
+        if !paired { updated.server.unpairedProjects.append(name) }
+        guard updated != config else { return }
+        config = updated
+        save()
+    }
+
     func setCheckForUpdates(_ value: Bool) {
         var updated = config
         updated.checkForUpdates = value
@@ -181,7 +205,10 @@ final class ConfigStore: ObservableObject {
     /// changes nothing in the menu. Folders removed by hand stay out — see
     /// `AppConfig.forgottenPaths`. Runs on every refresh, so it writes only
     /// when something was actually added.
-    func adoptFound(_ paths: [String]) {
+    ///
+    /// `serverPaths` are folders that exist only on the server: kept apart
+    /// (`onServer`) so they are never mistaken for Mac folders.
+    func adoptFound(_ paths: [String], serverPaths: [String] = []) {
         var known = Set(config.projects.map { ProjectMatching.normalize($0.path) })
         let forgotten = Set(config.forgottenPaths.map(ProjectMatching.normalize))
         var updated = config
@@ -189,6 +216,11 @@ final class ConfigStore: ObservableObject {
             let key = ProjectMatching.normalize(path)
             guard !forgotten.contains(key), known.insert(key).inserted else { continue }
             updated.projects.append(ProjectConfig(path: key, name: URL(fileURLWithPath: key).lastPathComponent))
+        }
+        for path in serverPaths {
+            guard !forgotten.contains(path), known.insert(path).inserted else { continue }
+            updated.projects.append(ProjectConfig(path: path, name: URL(fileURLWithPath: path).lastPathComponent,
+                                                  onServer: true))
         }
         guard updated != config else { return }
         config = updated

@@ -1,0 +1,72 @@
+import Foundation
+
+/// The one ssh call's payload: a small POSIX sh script run on the server, and
+/// the parser for what it prints. The script only reads; it prints exactly the
+/// things the Mac side reads locally, in a compact tab-separated form, and the
+/// parser feeds them to the same code (`TranscriptIndex.findCWD` / `working`,
+/// `StatusRules`, `StateReader`, `ReviewQueue.decode`).
+///
+/// Line kinds (fields split by a tab):
+///   T <epoch>              server clock, to correct for clock differences
+///   H <home>               server home directory
+///   D <name>               a folder in ~/Projects
+///   S <mtime> <text> <name>  a hook state file from the last 45 minutes (text = its content)
+///   F <mtime> <path>       a transcript written in the last 30 minutes ...
+///   C {"cwd":"..."}          ... its working folder ...
+///   L <json>                 ... and a compact stand-in for each of its last turn entries
+///   Q <file> <json>        a review-queue entry
+///   K <json>               a "nothing for you" marker from the last 45 minutes
+///   E                      end; a dump without it was cut off and is thrown away
+enum ServerDump {
+    /// Transcripts quieter than this are not sessions, same as `TranscriptIndex.staleAfter`
+    /// (the server has no editor windows to keep an older one alive).
+    static let transcriptMinutes = 30
+
+    /// State files and markers older than this cannot matter: they only count
+    /// against a transcript written in the last 30 minutes (plus a 10 s slack),
+    /// and the Mac's one-day window would send hundreds of dead files.
+    ///
+    /// Why the tail is boiled down on the server: the last transcript entry can be
+    /// megabytes of tool output. `working(inTail:)` only looks at the entry type,
+    /// the assistant's `stop_reason` and the shape of a user entry's `content`,
+    /// so the server sends just those, as the same JSON shape.
+    static let script = #"""
+    LC_ALL=C; export LC_ALL
+    H="$HOME"; TAB="$(printf '\t')"
+    printf 'T\t%s\n' "$(date +%s)"
+    printf 'H\t%s\n' "$H"
+    for d in "$H"/Projects/*/; do
+      [ -d "$d" ] || continue
+      n="${d%/}"; printf 'D\t%s\n' "${n##*/}"
+    done
+    S="$H/.claude/tools/notify/state"
+    find "$S" -maxdepth 1 -type f -name '*.*' -mmin -45 -printf '%T@\t%f\n' 2>/dev/null |
+    while IFS="$TAB" read -r m n; do
+      c=; IFS= read -r c < "$S/$n"
+      printf 'S\t%s\t%s\t%s\n' "${m%.*}" "$c" "$n"
+    done
+    find "$H/.claude/projects" -maxdepth 2 -name '*.jsonl' -mmin -30 -printf '%T@\t%p\n' 2>/dev/null |
+    while IFS="$TAB" read -r m f; do
+      printf 'F\t%s\t%s\n' "${m%.*}" "$f"
+      x="$(head -c 262144 "$f" | grep -a -m1 -o '"cwd":"[^"]*"' | head -n 1)"
+      [ -n "$x" ] && printf 'C\t{%s}\n' "$x"
+      tail -c 131072 "$f" | grep -a '^{.*"type":"\(assistant\|user\)"' | tail -n 8 | awk '
+        /"type":"assistant"/ {
+          if (match($0, /"stop_reason":"[a-z_]+"/))
+            print "L\t{\"type\":\"assistant\",\"message\":{\"stop_reason\":\"" substr($0, RSTART+15, RLENGTH-16) "\"}}"
+          next }
+        /"type":"user"/ {
+          if ($0 ~ /"content":\[/) print "L\t{\"type\":\"user\",\"message\":{\"content\":[{}]}}"
+          else if (match($0, /"content":"[^"]*/)) {
+            s = substr($0, RSTART+11, 16); gsub(/[\\"]/, "", s)
+            print "L\t{\"type\":\"user\",\"message\":{\"content\":\"" s "\"}}" } }'
+    done
+    for f in "$H"/.claude/review-queue/*.json; do
+      [ -f "$f" ] || continue
+      printf 'Q\t%s\t' "${f##*/}"; tr -d '\n\t' < "$f" | head -c 4096; printf '\n'
+    done
+    find "$H/.claude/review-queue/clear" -maxdepth 1 -type f -name '*.json' -mmin -45 2>/dev/null |
+    while IFS= read -r f; do printf 'K\t'; tr -d '\n\t' < "$f" | head -c 1024; printf '\n'; done
+    printf 'E\n'
+    """#
+}

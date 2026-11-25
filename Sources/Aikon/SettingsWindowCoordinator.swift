@@ -26,11 +26,13 @@ extension Notification.Name {
 @MainActor
 final class SettingsWindowCoordinator: NSObject, NSWindowDelegate {
     private let configStore: ConfigStore
+    private let panel: PanelModel
     private var window: NSWindow?
     private var observer: NSObjectProtocol?
 
-    init(configStore: ConfigStore) {
+    init(configStore: ConfigStore, panel: PanelModel) {
         self.configStore = configStore
+        self.panel = panel
         super.init()
         observer = NotificationCenter.default.addObserver(
             forName: .aikonOpenSettings, object: nil, queue: .main
@@ -55,7 +57,7 @@ final class SettingsWindowCoordinator: NSObject, NSWindowDelegate {
     }
 
     private func makeWindow() -> NSWindow {
-        let hosting = NSHostingController(rootView: SettingsView(configStore: configStore))
+        let hosting = NSHostingController(rootView: SettingsView(configStore: configStore, panel: panel))
         // The view fixes its own size; the window follows it rather than
         // offering a resize handle that would only reveal empty space.
         hosting.sizingOptions = [.preferredContentSize]

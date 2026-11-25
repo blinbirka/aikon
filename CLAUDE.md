@@ -66,10 +66,13 @@ Uncommitted changes never reach a release build. Commit first, then release.
   running. `scripts/check-installed.sh` is wired up as a Claude Code Stop hook
   on the maintainer's machine and blocks finishing while `/Applications`
   lacks main's latest app commit.
-- **The update check is a single unauthenticated GET to the GitHub releases
-  API, at most once every three days, switchable off in Settings.** Nothing
-  else leaves the machine (the review-queue folder is read locally; the only write is deleting an entry on "Reviewed"; opening a session hands a local `vscode://` URL to macOS).
-  If that ever changes, `README.md`, `README.ru.md`,
+- **Network: one unauthenticated GET to the GitHub releases API, at most once
+  every three days (switchable off in Settings), plus, only if the user turns
+  Server on in Settings, one ssh connection a minute to their own server.**
+  Nothing else leaves the machine (the review-queue folder is read locally;
+  opening a session hands a local `vscode://` URL to macOS). "Reviewed" on a
+  Mac entry deletes the local file; on a server entry it deletes that file on
+  the server. If any of this changes, `README.md`, `README.ru.md`,
   `SECURITY.md` and the About screen all have to change with it.
 
 ## Review queue
@@ -109,6 +112,29 @@ Two subfolders are not entries: `clear/*.json` (`{"cwd","at"}`, optionally
 for you" when `at >= since - 10 s`, matched by `cwd`; `sessions/` belongs to
 the writer and is never read. `read` skips both. The folder is read locally
 only; nothing is sent anywhere.
+
+## Server
+
+Off by default (Settings > Server: switch + host alias from `~/.ssh/config`).
+When on, `ServerClient` polls once a minute over ssh (script via stdin, at most
+one ssh at a time) and `PanelModel` merges the snapshot: sessions, project
+folders, review-queue entries. A folder name that exists on both machines is one
+**paired** project (`ProjectPlaces`; the pair can be broken in Settings >
+Projects); a session of a paired project on the server carries the Mac folder as
+`path` and the real folder as `serverPath`. A paired project with sessions in
+both places is one row (`PlaceStatus.merge`), the more urgent session on top and
+the other place in `Session.other`. With the server on, rows get an `apple.logo`
+or `server.rack` mark; a queue session row has it in front of its title. Clicking
+opens where the most urgent session waits (`OpenTargets`); hovering a paired row
+shows Mac and server buttons. Server opening is `--remote ssh-remote+<host>
+<path>` through the editor CLI, with a `vscode://vscode-remote/...` URL as
+fallback; a queued server session opens the folder, then after 0.6 s the session
+URL. Offline: the last snapshot stays, server parts are dimmed, server-only rows
+cannot be opened, the menu shows "Server offline, seen N min ago". With the
+server off the menu is exactly the old one.
+
+Screenshots of the server scenes (online, plus `-offline` next to it):
+`.build/release/Aikon --render-screenshot-server out.png`.
 
 ## Known limits
 

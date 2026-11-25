@@ -51,6 +51,7 @@ struct MenuView: View {
         if !model.pinnedProjects.isEmpty { add(pinned(model.pinnedProjects)) }
         if let limits = model.limits   { add(LimitsBlock(limits: limits)) }
         if out.isEmpty                 { add(emptyState()) }
+        if let line = model.serverStatus.offlineLine() { add(ServerOfflineNote(text: line)) }
         add(footer())
         return out
     }
@@ -158,7 +159,7 @@ struct MenuView: View {
                 .opacity(0.42)
                 .padding(.horizontal, 7)
                 .padding(.bottom, 2)
-            ForEach(list, id: \.path) { ProjectRow(project: $0) }
+            ForEach(list, id: \.path) { projectRow($0) }
         }
     }
 
@@ -174,14 +175,13 @@ struct MenuView: View {
                 .padding(.horizontal, 7)
                 .padding(.bottom, 2)
             ForEach(list) { group in
-                QueueFolderRow(group: group)
+                QueueFolderRow(group: group, onOpen: { openQueuedFolder(group) })
                 ForEach(group.entries, id: \.stableKey) { entry in
                     QueueSessionRow(entry: entry,
+                                    showPlace: showPlaces,
+                                    offline: showPlaces && entry.place == .server && model.serverStatus.isOffline,
                                     onReviewed: { model.markReviewed(entry) },
-                                    onOpen: {
-                                        Opener.revealSession(path: group.path,
-                                                             sessionID: entry.sessionID)
-                                    })
+                                    onOpen: { openQueued(entry, in: group) })
                 }
             }
         }
@@ -190,11 +190,18 @@ struct MenuView: View {
     private func sessions(_ list: [Session]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(list) { session in
+                let targets = showPlaces
+                    ? model.targets(path: session.path, primary: session.place, serverPath: session.serverPath)
+                    : nil
                 SessionRow(session: session,
                            unread: model.isUnread(session),
-                           onOpen: {
+                           showPlaces: showPlaces,
+                           offline: model.serverStatus.isOffline,
+                           targets: targets,
+                           onOpen: { openSession(session) },
+                           onOpenPlace: { place in
                                model.markSeen(session)
-                               Opener.reveal(path: session.path)
+                               if let targets { openTargets(targets, place: place) }
                            })
             }
         }
@@ -202,8 +209,139 @@ struct MenuView: View {
 
     private func projects(_ list: [Project]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(list, id: \.path) { ProjectRow(project: $0) }
+            ForEach(list, id: \.path) { projectRow($0) }
         }
+    }
+
+    // MARK: Places
+
+    /// Server switched on: rows carry place marks. Off, the menu is exactly
+    /// what it was before the server existed.
+    private var showPlaces: Bool { model.serverStatus.enabled }
+
+    private func projectRow(_ project: Project) -> some View {
+        let targets: OpenTargets? = !showPlaces ? nil
+            : project.onServer
+                ? OpenTargets(macPath: nil, serverPath: project.path, preferred: .server)
+                : model.targets(path: project.path)
+        return ProjectRow(project: project,
+                          showPlaces: showPlaces,
+                          offline: model.serverStatus.isOffline,
+                          targets: targets,
+                          onOpen: {
+                              if let targets { openTargets(targets, place: nil) }
+                              else { Opener.revealProject(project) }
+                          },
+                          onOpenPlace: { place in
+                              if let targets { openTargets(targets, place: place) }
+                          })
+    }
+
+    /// Opens a project where `place` says, or where a plain click goes when it
+    /// is nil. The server is only ever opened while it answers.
+    private func openTargets(_ targets: OpenTargets, place: Place?) {
+        // A button pick is taken as is, except the server while it is down.
+        let picked = place.flatMap { $0 == .server && !model.serverOnline ? nil : $0 }
+        guard let place = picked ?? targets.clickPlace(serverOnline: model.serverOnline) else { return }
+        switch place {
+        case .mac:
+            if let path = targets.macPath { Opener.reveal(path: path) }
+        case .server:
+            if let path = targets.serverPath {
+                Opener.revealServer(host: model.serverStatus.host, path: path)
+            }
+        }
+    }
+
+    private func openSession(_ session: Session) {
+        model.markSeen(session)
+        guard showPlaces else { Opener.reveal(path: session.path); return }
+        openTargets(model.targets(path: session.path, primary: session.place,
+                                  serverPath: session.serverPath), place: nil)
+    }
+
+    private func openQueued(_ entry: ReviewEntry, in group: QueueGroup) {
+        guard showPlaces, entry.place == .server else {
+            Opener.revealSession(path: group.path, sessionID: entry.sessionID)
+            return
+        }
+        guard model.serverOnline else { return }
+        Opener.revealServerSession(host: model.serverStatus.host,
+                                   path: entry.serverPath ?? group.path,
+                                   sessionID: entry.sessionID)
+    }
+
+    private func openQueuedFolder(_ group: QueueGroup) {
+        guard let first = group.entries.first else { return }
+        guard showPlaces, first.place == .server else { Opener.reveal(path: group.path); return }
+        guard model.serverOnline else { return }
+        Opener.revealServer(host: model.serverStatus.host, path: first.serverPath ?? group.path)
+    }
+}
+
+/// "Server offline · seen 5 min ago": a quiet line above the footer.
+private struct ServerOfflineNote: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "server.rack").font(.system(size: 10))
+            Text(text).font(.system(size: 11)).lineLimit(1)
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The mark in front of a row's state: this Mac or the server. Monochrome and
+/// quiet; on the blue hover fill it turns white like every other mark.
+struct PlaceBadge: View {
+    let place: Place
+    var size: CGFloat = 10
+    @Environment(\.rowHighlighted) private var highlighted
+
+    var body: some View {
+        Image(systemName: place == .mac ? "apple.logo" : "server.rack")
+            .font(.system(size: size))
+            .foregroundStyle(highlighted ? AnyShapeStyle(Color.white) : AnyShapeStyle(.secondary))
+            .frame(width: 12)
+            .help(L.string(place == .mac ? "place.mac" : "place.server"))
+    }
+}
+
+/// Two small buttons on the right of a hovered row: open on the Mac, open on
+/// the server. The one a plain click would use is filled. Real `Button`s, so a
+/// click here never reaches the row's own tap.
+private struct PlaceButtons: View {
+    let selected: Place
+    let serverOnline: Bool
+    let onPick: (Place) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            button(.mac)
+            button(.server)
+        }
+    }
+
+    private func button(_ place: Place) -> some View {
+        let disabled = place == .server && !serverOnline
+        return Button { onPick(place) } label: {
+            Image(systemName: place == .mac ? "apple.logo" : "server.rack")
+                .font(.system(size: 10))
+                .foregroundStyle(Color.white.opacity(disabled ? 0.4 : 1))
+                .frame(width: 18, height: 16)
+                .background(
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(Color.white.opacity(place == selected ? 0.28 : 0))
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .help(L.string(place == .mac ? "place.openMac" : "place.openServer"))
     }
 }
 
@@ -277,14 +415,25 @@ private struct FooterRowStyle: ButtonStyle {
 struct SessionRow: View {
     let session: Session
     let unread: Bool
+    /// Server switched on: the state line starts with a place mark.
+    var showPlaces = false
+    var offline = false
+    var targets: OpenTargets?
     let onOpen: () -> Void
+    var onOpenPlace: (Place) -> Void = { _ in }
+    @State private var hovered = false
+
+    /// This row's main state comes from the server, which cannot be reached.
+    private var mainIsStale: Bool { showPlaces && offline && session.place == .server }
+    /// Nothing of it is on the Mac: the whole row is old news and cannot open.
+    private var wholeRowStale: Bool { mainIsStale && !(targets?.isPaired ?? false) }
 
     var body: some View {
         HStack(alignment: .center, spacing: 7) {
             Image(systemName: session.status.symbolName)
                 .font(.system(size: session.status == .working ? 7 : 13))
                 .foregroundStyle(session.status.symbolColor)
-                .opacity(session.status == .working ? 0.75 : 1)
+                .opacity(mainIsStale ? 0.4 : (session.status == .working ? 0.75 : 1))
                 .frame(width: 20)
 
             ProjectGlyph(project: session.project)
@@ -302,22 +451,51 @@ struct SessionRow: View {
                             .lineLimit(1)
                     }
                 }
-                Text(statusLine)
-                    .font(.system(size: 11))
-                    .opacity(0.62)
-                    .monospacedDigit()
+                if showPlaces {
+                    placedStatusLine
+                } else {
+                    Text(statusLine)
+                        .font(.system(size: 11))
+                        .opacity(0.62)
+                        .monospacedDigit()
+                }
             }
 
             Spacer(minLength: 4)
 
-            // Done, but not opened yet — like an unread letter.
-            if unread {
+            if hovered, let targets, targets.isPaired {
+                PlaceButtons(selected: targets.clickPlace(serverOnline: !offline) ?? .mac,
+                             serverOnline: !offline, onPick: onOpenPlace)
+            } else if unread {
+                // Done, but not opened yet — like an unread letter.
                 Circle()
                     .fill(Color.themed(light: 0x1c6cf0, dark: 0x4f9bff))
                     .frame(width: 7, height: 7)
             }
         }
+        .opacity(wholeRowStale ? 0.5 : 1)
+        .onHover { hovered = $0 }
         .modifier(RowSkin(onClick: onOpen))
+    }
+
+    /// One line, cut by width: the main place first, the other place after it.
+    /// Server parts go dim while the server cannot be reached.
+    private var placedStatusLine: some View {
+        HStack(spacing: 4) {
+            PlaceBadge(place: session.place)
+            // The urgent place keeps its words; only the other place gets cut.
+            Text(statusLine).lineLimit(1).layoutPriority(1)
+            if let other = session.other {
+                Text("·")
+                PlaceBadge(place: other.place)
+                Text("\(other.status.words) · \(Age.words(since: other.since))")
+                    .lineLimit(1)
+                    .opacity(offline && other.place == .server ? 0.45 : 1)
+            }
+        }
+        .font(.system(size: 11))
+        .monospacedDigit()
+        .opacity(mainIsStale ? 0.4 : 0.62)
     }
 
     /// "Done · nothing for you · 1 h" keeps the age and still fits one line in
@@ -334,6 +512,7 @@ struct SessionRow: View {
 /// urgent session. No checkmark — "Reviewed" belongs to a session, not a folder.
 private struct QueueFolderRow: View {
     let group: QueueGroup
+    let onOpen: () -> Void
 
     var body: some View {
         HStack(alignment: .center, spacing: 7) {
@@ -357,7 +536,7 @@ private struct QueueFolderRow: View {
             PriorityMark(priority: group.priority)
                 .frame(width: 16, height: 16)
         }
-        .modifier(RowSkin { Opener.reveal(path: group.path) })
+        .modifier(RowSkin(onClick: onOpen))
     }
 }
 
@@ -365,13 +544,24 @@ private struct QueueFolderRow: View {
 /// name: status column 20 + glyph 19 + two gaps of 7 = 53 pt from the left.
 private struct QueueSessionRow: View {
     let entry: ReviewEntry
+    /// Server switched on: every session starts with where it lives.
+    var showPlace = false
+    /// A server session while the server cannot be reached: dim, cannot open.
+    var offline = false
     let onReviewed: () -> Void
     let onOpen: () -> Void
     @State private var hovered = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 7) {
-            Color.clear.frame(width: 46, height: 1)
+            // The mark sits in the indent, right before the session's name, so
+            // the text keeps its place: 27 + 7 + 12 + 7 = the usual 53 pt.
+            if showPlace {
+                Color.clear.frame(width: 27, height: 1)
+                PlaceBadge(place: entry.place)
+            } else {
+                Color.clear.frame(width: 46, height: 1)
+            }
 
             VStack(alignment: .leading, spacing: 1) {
                 // A step below the folder name (13 semibold): same family,
@@ -416,6 +606,7 @@ private struct QueueSessionRow: View {
             }
             .frame(width: 16, height: 16)
         }
+        .opacity(offline ? 0.45 : 1)
         .onHover { hovered = $0 }
         .modifier(RowSkin(onClick: onOpen))
     }
@@ -455,6 +646,14 @@ private struct PriorityMark: View {
 
 struct ProjectRow: View {
     let project: Project
+    var showPlaces = false
+    var offline = false
+    var targets: OpenTargets?
+    let onOpen: () -> Void
+    var onOpenPlace: (Place) -> Void = { _ in }
+    @State private var hovered = false
+
+    private var stale: Bool { showPlaces && offline && project.onServer }
 
     var body: some View {
         HStack(alignment: .center, spacing: 7) {
@@ -462,8 +661,19 @@ struct ProjectRow: View {
             Color.clear.frame(width: 20, height: 19)
             ProjectGlyph(project: project)
             Text(project.name).font(.system(size: 13)).opacity(0.62).lineLimit(1)
+            // A small server mark after the name: this folder is not on the Mac.
+            if showPlaces && project.onServer {
+                PlaceBadge(place: .server, size: 9).opacity(0.62)
+            }
+            Spacer(minLength: 4)
+            if hovered, let targets, targets.isPaired {
+                PlaceButtons(selected: targets.clickPlace(serverOnline: !offline) ?? .mac,
+                             serverOnline: !offline, onPick: onOpenPlace)
+            }
         }
-        .modifier(RowSkin { Opener.revealProject(project) })
+        .opacity(stale ? 0.5 : 1)
+        .onHover { hovered = $0 }
+        .modifier(RowSkin(onClick: onOpen))
     }
 }
 

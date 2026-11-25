@@ -1,0 +1,54 @@
+import Testing
+@testable import Aikon
+
+struct ProjectPlacesTests {
+    private func build(unpaired: Set<String> = []) -> [ProjectPlaces] {
+        ProjectPlaces.build(macRoot: "/Users/me/Projects", macNames: ["alpha", "mac-only"],
+                            serverHome: "/home/demo", serverNames: ["alpha", "srv-only"], unpaired: unpaired)
+    }
+
+    @Test func sameNameOnBothMachinesIsOnePairedProject() {
+        let alpha = build().filter { $0.name == "alpha" }
+        #expect(alpha.count == 1)
+        #expect(alpha[0].kind == .paired)
+        #expect(alpha[0].macPath == "/Users/me/Projects/alpha")
+        #expect(alpha[0].serverPath == "/home/demo/Projects/alpha")
+    }
+
+    @Test func projectsOnOneMachineStayAlone() {
+        let all = build()
+        #expect(all.first { $0.name == "mac-only" }?.kind == .macOnly)
+        #expect(all.first { $0.name == "srv-only" }?.kind == .serverOnly)
+    }
+
+    @Test func breakingThePairGivesTwoProjects() {
+        let alpha = build(unpaired: ["alpha"]).filter { $0.name == "alpha" }
+        #expect(alpha.count == 2)
+        #expect(Set(alpha.map(\.kind)) == [.macOnly, .serverOnly])
+        #expect(alpha.allSatisfy { $0.unpaired })
+        #expect(Set(alpha.map(\.id)).count == 2)
+    }
+
+    @Test func breakingAPairNobodyHasChangesNothing() {
+        #expect(build(unpaired: ["mac-only"]) == build())
+    }
+
+    @Test func serverPathsMoveToTheMacFolderWhenPaired() {
+        #expect(ProjectPlaces.resolve(cwd: "/home/demo/Projects/alpha/sub", in: build()) == "/Users/me/Projects/alpha")
+    }
+
+    @Test func serverOnlyAndUnpairedKeepTheServerPath() {
+        #expect(ProjectPlaces.resolve(cwd: "/home/demo/Projects/srv-only", in: build()) == "/home/demo/Projects/srv-only")
+        #expect(ProjectPlaces.resolve(cwd: "/home/demo/Projects/alpha", in: build(unpaired: ["alpha"])) == "/home/demo/Projects/alpha")
+    }
+
+    @Test func foreignPathsAreLeftAlone() {
+        #expect(ProjectPlaces.resolve(cwd: "/home/demo", in: build()) == "/home/demo")
+    }
+
+    @Test func projectNameNeedsTheServerHomeWhenGiven() {
+        #expect(ProjectPlaces.projectName(inCwd: "/home/demo/Projects/alpha/x", home: "/home/demo") == "alpha")
+        #expect(ProjectPlaces.projectName(inCwd: "/tmp/Projects/alpha", home: "/home/demo") == nil)
+        #expect(ProjectPlaces.projectName(inCwd: "/Users/b/Projects/upjob") == "upjob")
+    }
+}

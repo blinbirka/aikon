@@ -6,6 +6,7 @@ import AppKit
 /// meant to run edge to edge, unlike every other section's padded cards.
 struct ProjectsSettingsTab: View {
     @ObservedObject var configStore: ConfigStore
+    @ObservedObject var panel: PanelModel
 
     @State private var hookState = HookInstaller.state()
     /// Mirrors `Self.bannerDismissedForSession`, which is what actually
@@ -39,6 +40,9 @@ struct ProjectsSettingsTab: View {
                 ProjectsHookBanner(onEnable: enableHook, onDismiss: dismissBanner)
             }
             ProjectsModeBlock(configStore: configStore)
+            if configStore.config.server.isActive {
+                ProjectsPairsBlock(configStore: configStore, places: panel.places)
+            }
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(configStore.config.projects) { project in
@@ -564,6 +568,42 @@ private struct ProjectsErrorState: View {
             .foregroundStyle(Theme.textPrimary)
             .background(Theme.hover)
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous))
+        }
+    }
+}
+
+/// Names that exist on the Mac and on the server. Each is one project until
+/// the pair is broken; broken, it is two (the Mac folder and the server one).
+private struct ProjectsPairsBlock: View {
+    @ObservedObject var configStore: ConfigStore
+    let places: [ProjectPlaces]
+
+    private var names: [String] {
+        Array(Set(places.filter { $0.kind == .paired || $0.unpaired }.map(\.name))).sorted()
+    }
+
+    var body: some View {
+        if !names.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                ForEach(names, id: \.self) { name in
+                    let broken = configStore.config.server.unpairedProjects.contains(name)
+                    HStack(spacing: Theme.Spacing.sm) {
+                        Image(systemName: "apple.logo")
+                        Image(systemName: "server.rack")
+                        Text(name).lineLimit(1)
+                        Spacer()
+                        Button(L.string(broken ? "settings.server.pair.restore" : "settings.server.pair.break")) {
+                            configStore.setPaired(name, paired: broken)
+                        }
+                        .buttonStyle(.link)
+                    }
+                    .font(.system(size: Theme.FontSize.small))
+                    .foregroundStyle(Theme.textDim)
+                }
+            }
+            .padding(.horizontal, Theme.Spacing.lg)
+            .padding(.vertical, Theme.Spacing.sm)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

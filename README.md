@@ -52,8 +52,16 @@ on your disk. Only the working folder and the reason a session stopped are read
 out of a transcript, never the conversation itself.
 
 Aikon makes one network request: to GitHub, at most once every three days, to check for a
-newer release. Turn it off in Settings and it's gone entirely. Nothing else
-goes out — no analytics, no project names, no session text.
+newer release. Turn it off in Settings and it's gone entirely.
+
+Only if you switch it on in Settings (Server, off by default), Aikon also opens
+one ssh connection a minute to your own server, named by an alias from your
+`~/.ssh/config`, to read the same things there: session status, project
+folders and the review queue. Pressing "Reviewed" on a server entry deletes
+that file on the server. Server status can lag by a few minutes, and when the
+server is unreachable its rows are dimmed.
+
+Nothing else goes out — no analytics, no project names, no session text.
 
 ## Requirements
 

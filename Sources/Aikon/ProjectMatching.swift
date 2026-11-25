@@ -12,8 +12,11 @@ struct Project: Equatable {
     /// render as a blank gap in the menu instead of falling back to the folder
     /// icon. Normalized here so no caller has to remember the difference.
     let emoji: String?
+    /// Lives on the server only; the menu marks it with the server symbol.
+    let onServer: Bool
 
-    init(path: String, name: String, emoji: String?, iconPath: String?) {
+    init(path: String, name: String, emoji: String?, iconPath: String?, onServer: Bool = false) {
+        self.onServer = onServer
         self.path = path
         self.name = name
         self.iconPath = iconPath
@@ -84,8 +87,8 @@ enum ProjectMatching {
     static func pinnedProjects(_ config: AppConfig) -> [Project] {
         guard config.menuMode == .pinned else { return [] }
         return config.projects
-            .filter { $0.pinned && !$0.hidden }
-            .map { Project(path: $0.path, name: $0.name, emoji: $0.emoji, iconPath: $0.iconPath) }
+            .filter { $0.pinned && !$0.hidden && (!$0.onServer || config.server.isActive) }
+            .map { Project(path: $0.path, name: $0.name, emoji: $0.emoji, iconPath: $0.iconPath, onServer: $0.onServer) }
     }
 
     /// Folders open in VS Code that don't already have a live Claude Code
