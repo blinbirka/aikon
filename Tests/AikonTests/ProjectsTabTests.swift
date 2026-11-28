@@ -79,4 +79,14 @@ struct ProjectsTabTests {
         let many = try await height(pairs: 60)
         #expect(abs(many - few) < 1, "the tab grew by \(many - few) pt with 60 pairs")
     }
+
+    @Test func settingsListsOnlyEntriesWhoseFolderIsThere() {
+        let projects = [
+            ProjectConfig(path: "/Users/me/Projects/alive", name: "alive"),
+            ProjectConfig(path: "/Users/me/Projects/tg-context/tmp/tag-runs/1792925367101", name: "1792925367101"),
+            ProjectConfig(path: "/home/demo/Projects/Finance", name: "Finance", onServer: true)
+        ]
+        let shown = ProjectsList.listed(projects) { $0 == "/Users/me/Projects/alive" }
+        #expect(shown.map(\.name) == ["alive", "Finance"])
+    }
 }

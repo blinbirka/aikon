@@ -42,7 +42,7 @@ struct ProjectsSettingsTab: View {
             ProjectsModeBlock(configStore: configStore)
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(configStore.config.projects) { project in
+                    ForEach(ProjectsList.listed(configStore.config.projects)) { project in
                         ProjectRowView(
                             project: project,
                             showsPin: configStore.config.menuMode == .pinned,
@@ -591,6 +591,18 @@ private struct ProjectsErrorState: View {
             .background(Theme.hover)
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous))
         }
+    }
+}
+
+enum ProjectsList {
+    /// Settings lists only entries whose folder is still there. Bots make a
+    /// scratch folder per run and delete it after; their entries would
+    /// otherwise outnumber her real projects. Server entries can't be checked
+    /// from here and always stay. The entries themselves are kept, so a folder
+    /// that comes back finds its name and icon again.
+    static func listed(_ projects: [ProjectConfig],
+                       exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> [ProjectConfig] {
+        projects.filter { $0.onServer || exists($0.path) }
     }
 }
 

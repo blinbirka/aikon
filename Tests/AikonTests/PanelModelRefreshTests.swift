@@ -131,6 +131,29 @@ private func realFolder(in root: URL, name: String) throws -> String {
     }
 }
 
+/// A bot answering a Telegram message starts Claude through the SDK in a
+/// scratch folder per run. Those folders are not her projects and must not
+/// pile up in Settings; a folder she opened herself still does.
+@Test @MainActor func refreshLeavesFoldersOnlyAProgramWorkedInOutOfSettings() throws {
+    try withSandbox { sandbox in
+        let now = Date()
+        let dir = try sessionFolder(in: sandbox.root)
+        let bot = try realFolder(in: sandbox.root, name: "tag-run-1")
+        let mine = try realFolder(in: sandbox.root, name: "my-project")
+        for (cwd, entrypoint) in [(bot, "sdk-cli"), (mine, "claude-vscode")] {
+            let file = dir.appendingPathComponent("\(UUID().uuidString).jsonl")
+            let lines = [#"{"type":"user","entrypoint":"\#(entrypoint)","cwd":"\#(cwd)"}"#, workingLine]
+            try Data(lines.joined(separator: "\n").utf8).write(to: file)
+        }
+
+        throwawayModel(sandbox).refresh(now: now)
+
+        let listed = sandbox.configStore.config.projects.map { ProjectMatching.normalize($0.path) }
+        #expect(listed.contains(mine))
+        #expect(!listed.contains(bot))
+    }
+}
+
 /// The required case from the audit: two transcripts for the same folder —
 /// a service launch and the real window — must collapse into a single row,
 /// and the live one must win over the merely-finished one even though it's

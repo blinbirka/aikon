@@ -139,6 +139,15 @@ server off the menu is exactly the old one.
 Screenshots of the server scenes (online, plus `-offline` next to it):
 `.build/release/Aikon --render-screenshot-server out.png`.
 
+## Settings > Projects list
+
+Folders where a session ran are added to the list on their own, so they can be
+named and given an icon. A folder whose every session was started by a program
+(`entrypoint` `sdk-…` in the transcript, e.g. the Telegram bot's scratch runs
+and its `<project>-tag-<date>` copies) is not added. The list hides entries
+whose folder no longer exists; the entries stay in the config, so a folder that
+comes back keeps its name and icon.
+
 ## Project icons
 
 A project's look is the picture or emoji picked in Settings. A branch copy, a

@@ -358,7 +358,11 @@ final class PanelModel: ObservableObject {
         // Everything found here is offered in Settings too, so it can be named
         // and given an icon without being added by hand. The menu below still
         // works from `config`, read before this, and nothing found is pinned.
-        configStore.adoptFound(sessions.filter { $0.place == .mac }.map(\.path).sorted() + openFolders.sorted(),
+        // A folder whose every session a program started (a bot's scratch run)
+        // is not one of her projects and would only pile up in Settings.
+        let herFolders = Set(transcripts.values.filter { !$0.byProgram }.map(\.path))
+        configStore.adoptFound(sessions.filter { $0.place == .mac && herFolders.contains($0.path) }.map(\.path).sorted()
+                                   + openFolders.sorted(),
                                serverPaths: config.server.isActive ? serverOnlyPaths(sessions: sessions) : [])
 
         // Folders open in VS Code with no session of their own — governed by

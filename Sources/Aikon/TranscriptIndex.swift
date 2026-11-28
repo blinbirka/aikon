@@ -13,11 +13,19 @@ enum TranscriptIndex {
     /// assumed to hold different work already.
     static let openWindowLimit: TimeInterval = 24 * 60 * 60
 
-    struct Entry { let path: String; let touched: Date; let file: URL }
+    /// `byProgram`: the session was started by a script through the SDK (a
+    /// Telegram bot answering in a scratch folder, say), not by her in an editor.
+    struct Entry {
+        let path: String
+        let touched: Date
+        let file: URL
+        var byProgram = false
+    }
 
     private static let chunkSize = 256 * 1024
     private static let keys: Set<URLResourceKey> = [.contentModificationDateKey]
     private static var cwdCache: [String: String?] = [:]  // file path → cwd (nil = looked up, not found)
+    private static var programCache: [String: Bool] = [:]  // file path → started through the SDK
 
     /// A file chunk almost always cuts a multi-byte character in half, and strict
     /// decoding (`String(data:encoding:.utf8)`) returns nil for the WHOLE chunk,
@@ -41,6 +49,23 @@ enum TranscriptIndex {
         return nil
     }
 
+    /// Claude Code writes how it was started into every entry: "cli" from a
+    /// terminal, "claude-vscode" from the editor, "sdk-…" when a program drove it.
+    nonisolated static func startedByProgram(in data: Data) -> Bool {
+        for line in text(data).components(separatedBy: .newlines) {
+            guard let d = line.data(using: .utf8),
+                  let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let entrypoint = obj["entrypoint"] as? String else { continue }
+            return entrypoint.hasPrefix("sdk")
+        }
+        return false
+    }
+
+    /// Read together with cwd from the start of the file, so cached the same way.
+    static func startedByProgram(_ url: URL) -> Bool {
+        programCache[url.path] ?? false
+    }
+
     /// Reads cwd from the transcript — does NOT reconstruct a path from the folder
     /// name. Checks the start of the file first, then the tail. The result is
     /// cached: a file's cwd never changes.
@@ -52,6 +77,7 @@ enum TranscriptIndex {
         var found: String?
         if let head = try? handle.read(upToCount: chunkSize) {
             found = findCWD(in: head)
+            programCache[url.path] = startedByProgram(in: head)
         }
         if found == nil,
            let size = try? handle.seekToEnd(), size > UInt64(chunkSize) {
@@ -185,7 +211,7 @@ enum TranscriptIndex {
                 let windowOpen = openFolders.contains(path)
                 guard windowOpen || age < staleAfter else { continue }
 
-                out[id] = Entry(path: path, touched: touched, file: file)
+                out[id] = Entry(path: path, touched: touched, file: file, byProgram: startedByProgram(file))
             }
         }
         return out
