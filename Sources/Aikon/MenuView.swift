@@ -22,10 +22,53 @@ struct ProjectGlyph: View {
 
 struct MenuView: View {
     @ObservedObject var model: PanelModel
+    /// Off for the README picture: `ImageRenderer` draws a `ScrollView` empty,
+    /// and the picture's demo menu is short anyway.
+    var scrolls = true
+
+    /// Height of the screen area the menu may use. A popover taller than the
+    /// screen is cut off with no way to reach the bottom, so the menu scrolls
+    /// once its content would pass this. A seam for tests.
+    static var availableHeight: () -> CGFloat = { NSScreen.main?.visibleFrame.height ?? 800 }
+    /// The popover's arrow and frame, plus a little air under the menu.
+    private static let popoverChrome: CGFloat = 40
+
+    @State private var listHeight: CGFloat = 0
+    @State private var footerHeight: CGFloat = 0
 
     var body: some View {
+        let blocks = nonEmptyBlocks
+        if !scrolls {
+            stack(blocks).padding(5).frame(width: 300)
+        } else {
+            scrollingBody(blocks)
+        }
+    }
+
+    private func scrollingBody(_ blocks: [AnyView]) -> some View {
+        let list = Array(blocks.dropLast())
+        return VStack(alignment: .leading, spacing: 0) {
+            ScrollView(.vertical) {
+                stack(list)
+                    .padding([.horizontal, .top], 5)
+                    .background(HeightReader(key: MenuListHeight.self))
+            }
+            .scrollIndicators(.automatic)
+            .frame(height: min(listHeight, max(0, Self.availableHeight() - footerHeight - Self.popoverChrome)))
+            .onPreferenceChange(MenuListHeight.self) { listHeight = $0 }
+            VStack(alignment: .leading, spacing: 0) {
+                Divider().padding(.vertical, 5).padding(.horizontal, 8)
+                blocks.last
+            }
+            .padding([.horizontal, .bottom], 5)
+            .background(HeightReader(key: MenuFooterHeight.self))
+            .onPreferenceChange(MenuFooterHeight.self) { footerHeight = $0 }
+        }
+        .frame(width: 300)
+    }
+
+    private func stack(_ blocks: [AnyView]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            let blocks = nonEmptyBlocks
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 if index > 0 {
                     Divider().padding(.vertical, 5).padding(.horizontal, 8)
@@ -33,8 +76,6 @@ struct MenuView: View {
                 block
             }
         }
-        .padding(5)
-        .frame(width: 300)
     }
 
     private var nonEmptyBlocks: [AnyView] {
@@ -749,5 +790,23 @@ extension NSColor {
                   green:   CGFloat((rgb >> 8)  & 0xff) / 255,
                   blue:    CGFloat(rgb & 0xff) / 255,
                   alpha: 1)
+    }
+}
+
+private struct MenuListHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+private struct MenuFooterHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// Reports the natural height of whatever it sits behind.
+private struct HeightReader<Key: PreferenceKey>: View where Key.Value == CGFloat {
+    let key: Key.Type
+    var body: some View {
+        GeometryReader { proxy in Color.clear.preference(key: key, value: proxy.size.height) }
     }
 }

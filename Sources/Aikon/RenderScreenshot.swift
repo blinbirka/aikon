@@ -148,7 +148,7 @@ struct ScreenshotComposition: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: gap) {
             menuBarStrip
-            MenuView(model: model)
+            MenuView(model: model, scrolls: false)
                 .background(cardColor)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .shadow(color: .black.opacity(0.35), radius: 24, y: 10)
