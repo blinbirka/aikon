@@ -58,8 +58,6 @@
 "settings.projects.mode.title" = "What to show in the menu";
 "settings.projects.mode.pinned" = "Pinned";
 "settings.projects.mode.running" = "Running only";
-"settings.projects.mode.pinned.description" = "Pinned projects are always visible in the menu, even when there's no activity in them. An inactive project can still be opened quickly from the menu bar.";
-"settings.projects.mode.running.description" = "Only projects Claude is currently working in appear in the menu.";
 
 /* Settings window: Projects tab — pin button */
 "settings.projects.pin.add" = "Pin";
@@ -162,3 +160,4 @@
 "settings.server.hint" = "Once a minute Aikon connects over ssh to your own server, read-only except for removing a reviewed entry. Status there can lag by minutes.";
 "settings.server.pair.break" = "Break pair";
 "settings.server.pair.restore" = "Restore pair";
+"settings.projects.pair.help" = "On the Mac and on the server. Right-click to break the pair";

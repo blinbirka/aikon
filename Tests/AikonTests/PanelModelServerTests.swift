@@ -127,6 +127,16 @@ struct PanelModelServerTests {
         }
     }
 
+    @Test func aQuietServerOnlyProjectIsOfferedInSettings() async {
+        let fake = FakeSSH(); fake.result = .success(dumpText())
+        await withServerModel(runner: fake) { model, store in
+            await model.pollServer(host: "devbox")
+            model.refresh()
+            let entry = store.config.projects.first { $0.path == "/home/demo/Projects/srv-only" }
+            #expect(entry?.onServer == true)
+        }
+    }
+
     @Test func aDisabledServerIsNeverContacted() async {
         let fake = FakeSSH()
         await withServerModel(runner: fake, enabled: false) { model, _ in

@@ -119,8 +119,11 @@ Off by default (Settings > Server: switch + host alias from `~/.ssh/config`).
 When on, `ServerClient` polls once a minute over ssh (script via stdin, at most
 one ssh at a time) and `PanelModel` merges the snapshot: sessions, project
 folders, review-queue entries. A folder name that exists on both machines is one
-**paired** project (`ProjectPlaces`; the pair can be broken in Settings >
-Projects); a session of a paired project on the server carries the Mac folder as
+**paired** project (`ProjectPlaces`). In Settings > Projects a paired project
+carries `apple.logo` + `server.rack` next to its name and the pair is broken or
+restored by right-clicking it; there is no separate list of pairs (one line per
+pair once pushed the project list out of the window). Every server-only folder
+is listed there too (`onServer`), so it can get an icon or a pin. A session of a paired project on the server carries the Mac folder as
 `path` and the real folder as `serverPath`. A paired project with sessions in
 both places is one row (`PlaceStatus.merge`), the more urgent session on top and
 the other place in `Session.other`. With the server on, rows get an `apple.logo`
@@ -135,6 +138,13 @@ server off the menu is exactly the old one.
 
 Screenshots of the server scenes (online, plus `-offline` next to it):
 `.build/release/Aikon --render-screenshot-server out.png`.
+
+## Project icons
+
+A project's look is the picture or emoji picked in Settings. A branch copy, a
+folder named `<project>-<suffix>` next to a configured project, borrows that
+project's look when it has none of its own (`ProjectMatching.mainProject`); the
+longest matching name wins. The borrowed look shows in the menu only.
 
 ## Known limits
 

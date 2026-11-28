@@ -359,8 +359,7 @@ final class PanelModel: ObservableObject {
         // and given an icon without being added by hand. The menu below still
         // works from `config`, read before this, and nothing found is pinned.
         configStore.adoptFound(sessions.filter { $0.place == .mac }.map(\.path).sorted() + openFolders.sorted(),
-                               serverPaths: config.server.isActive
-                                   ? Set(sessions.filter { $0.place == .server && $0.serverPath == $0.path }.map(\.path)).sorted() : [])
+                               serverPaths: config.server.isActive ? serverOnlyPaths(sessions: sessions) : [])
 
         // Folders open in VS Code with no session of their own — governed by
         // menuMode, and never includes a folder already shown above.
@@ -425,6 +424,16 @@ final class PanelModel: ObservableObject {
         group.max { a, b in
             (a.status.waitsForHer ? 1 : 0, a.touched) < (b.status.waitsForHer ? 1 : 0, b.touched)
         }
+    }
+
+    /// Server folders with no Mac twin: every one the server lists, not only
+    /// those with a session right now, so a quiet server-only project can still
+    /// be given an icon or pinned in Settings. Sessions in folders outside
+    /// `~/Projects` keep coming in through their own path.
+    private func serverOnlyPaths(sessions: [Session]) -> [String] {
+        let listed = places.filter { $0.kind == .serverOnly }.compactMap(\.serverPath)
+        let fromSessions = sessions.filter { $0.place == .server && $0.serverPath == $0.path }.map(\.path)
+        return Set(listed + fromSessions).sorted()
     }
 
     /// The one place a network request leaves this app. Runs off the timer

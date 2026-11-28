@@ -58,8 +58,6 @@
 "settings.projects.mode.title" = "Что показывать в меню";
 "settings.projects.mode.pinned" = "Закреплённые";
 "settings.projects.mode.running" = "Только запущенные";
-"settings.projects.mode.pinned.description" = "Закреплённые проекты всегда видно в меню, даже если работа по ним не ведётся. Неактивный проект можно быстро открыть через меню-бар.";
-"settings.projects.mode.running.description" = "В меню только те проекты, где Claude сейчас работает.";
 
 /* Окно настроек: вкладка «Проекты» — кнопка пина */
 "settings.projects.pin.add" = "Закрепить";
@@ -162,3 +160,4 @@
 "settings.server.hint" = "Раз в минуту Aikon подключается по ssh к вашему серверу. Читает только, кроме удаления просмотренной записи. Статус оттуда может опаздывать на минуты.";
 "settings.server.pair.break" = "Разорвать пару";
 "settings.server.pair.restore" = "Восстановить пару";
+"settings.projects.pair.help" = "Есть и на маке, и на сервере. Разорвать пару — правый клик";

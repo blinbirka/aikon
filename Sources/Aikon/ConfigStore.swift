@@ -151,6 +151,11 @@ final class ConfigStore: ObservableObject {
         var updated = config
         updated.server.unpairedProjects.removeAll { $0 == name }
         if !paired { updated.server.unpairedProjects.append(name) }
+        // While broken, the server half was its own entry; paired again, it is
+        // the Mac project once more and a leftover entry would be a duplicate.
+        if paired {
+            updated.projects.removeAll { $0.onServer && URL(fileURLWithPath: $0.path).lastPathComponent == name }
+        }
         guard updated != config else { return }
         config = updated
         save()

@@ -65,11 +65,19 @@ enum ProjectMatching {
     }
 
     /// The project configured for this exact folder, if any. nil means the
-    /// folder isn't in the config at all — the caller falls back to the
-    /// folder's own name.
+    /// folder isn't in the config at all and isn't a branch copy of one that
+    /// has a look — the caller falls back to the folder's own name.
     static func knownProject(at path: String, config lookup: [String: ProjectConfig]) -> Project? {
-        guard let entry = lookup[normalize(path)] else { return nil }
-        return Project(path: path, name: entry.name, emoji: entry.emoji, iconPath: entry.iconPath)
+        let key = normalize(path)
+        let entry = lookup[key]
+        if let entry, hasLook(entry) {
+            return Project(path: path, name: entry.name, emoji: entry.emoji, iconPath: entry.iconPath)
+        }
+        let name = entry?.name ?? URL(fileURLWithPath: path).lastPathComponent
+        if let main = mainProject(ofCopy: key, config: lookup) {
+            return Project(path: path, name: name, emoji: main.emoji, iconPath: main.iconPath)
+        }
+        return entry.map { Project(path: path, name: $0.name, emoji: $0.emoji, iconPath: $0.iconPath) }
     }
 
     /// Same as `knownProject`, but always returns something: an unconfigured
@@ -78,6 +86,29 @@ enum ProjectMatching {
         knownProject(at: path, config: lookup) ??
             Project(path: path, name: URL(fileURLWithPath: path).lastPathComponent,
                     emoji: nil, iconPath: nil)
+    }
+
+    private static func hasLook(_ entry: ProjectConfig) -> Bool {
+        entry.iconPath != nil || !(entry.emoji ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// Branch copies sit next to their project as "<name>-<branch>"
+    /// (tasks-hub-pay beside tasks-hub) and are the same product, so a copy
+    /// with no look of its own borrows the project's picture or emoji. The
+    /// longest matching name wins, so "a-b-c" belongs to "a-b" over "a".
+    static func mainProject(ofCopy key: String, config lookup: [String: ProjectConfig]) -> ProjectConfig? {
+        let folder = URL(fileURLWithPath: key)
+        let parent = folder.deletingLastPathComponent().path
+        let name = folder.lastPathComponent
+        return lookup
+            .filter { candidate, entry in
+                let url = URL(fileURLWithPath: candidate)
+                return candidate != key && hasLook(entry)
+                    && url.deletingLastPathComponent().path == parent
+                    && name.hasPrefix(url.lastPathComponent + "-")
+            }
+            .max { $0.key.count < $1.key.count }?
+            .value
     }
 
     /// Pinned projects: shown in the order they appear in the config,

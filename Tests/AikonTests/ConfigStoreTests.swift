@@ -211,3 +211,13 @@ private func tempConfigURL() -> URL {
     let reloaded = ConfigStore(fileURL: url, openFolders: { [] }, sessionFolders: { [] })
     #expect(reloaded.config.projects.first { $0.name == "Alpha" }?.iconPath == alpha)
 }
+
+@Test @MainActor func restoringAPairDropsTheServerHalfEntry() {
+    let store = ConfigStore(fileURL: tempConfigURL(), openFolders: { [] }, sessionFolders: { [] })
+    store.adoptFound(["/Users/me/Projects/alpha"])
+    store.setPaired("alpha", paired: false)
+    store.adoptFound([], serverPaths: ["/home/demo/Projects/alpha", "/home/demo/Projects/solo"])
+    #expect(store.config.projects.filter(\.onServer).count == 2)
+    store.setPaired("alpha", paired: true)
+    #expect(store.config.projects.map(\.path) == ["/Users/me/Projects/alpha", "/home/demo/Projects/solo"])
+}

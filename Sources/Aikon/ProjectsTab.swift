@@ -40,15 +40,15 @@ struct ProjectsSettingsTab: View {
                 ProjectsHookBanner(onEnable: enableHook, onDismiss: dismissBanner)
             }
             ProjectsModeBlock(configStore: configStore)
-            if configStore.config.server.isActive {
-                ProjectsPairsBlock(configStore: configStore, places: panel.places)
-            }
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(configStore.config.projects) { project in
                         ProjectRowView(
                             project: project,
                             showsPin: configStore.config.menuMode == .pinned,
+                            pair: pairState(of: project),
+                            showsServer: configStore.config.server.isActive,
+                            onTogglePair: { name, paired in configStore.setPaired(name, paired: paired) },
                             isSelected: selectedPath == project.path,
                             iconMenuOpen: iconMenuPath == project.path,
                             recentEmojis: configStore.config.recentEmojis,
@@ -74,6 +74,12 @@ struct ProjectsSettingsTab: View {
             }
             ProjectsBottomBar(canRemove: selectedPath != nil, onAdd: addProject, onRemove: removeSelected)
         }
+    }
+
+    private var pairedNames: Set<String> { ProjectPairState.names(in: panel.places) }
+
+    private func pairState(of project: ProjectConfig) -> ProjectPairState? {
+        ProjectPairState.of(project, names: pairedNames, config: configStore.config)
     }
 
     // MARK: - Hook banner
@@ -208,30 +214,18 @@ private struct ProjectsModeBlock: View {
     @ObservedObject var configStore: ConfigStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
-            HStack {
-                Text(L.string("settings.projects.mode.title"))
-                    .font(.system(size: Theme.FontSize.body, weight: .semibold))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer()
-                ModeSwitch(mode: modeBinding)
-            }
-            Text(descriptionText)
-                .font(.system(size: Theme.FontSize.small))
-                .foregroundStyle(Theme.textDim)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        HStack {
+            Text(L.string("settings.projects.mode.title"))
+                .font(.system(size: Theme.FontSize.body, weight: .semibold))
+                .foregroundStyle(Theme.textPrimary)
+            Spacer()
+            ModeSwitch(mode: modeBinding)
         }
         .padding(Theme.Spacing.lg)
     }
 
     private var modeBinding: Binding<MenuMode> {
         Binding(get: { configStore.config.menuMode }, set: { configStore.setMenuMode($0) })
-    }
-
-    private var descriptionText: String {
-        configStore.config.menuMode == .pinned
-            ? L.string("settings.projects.mode.pinned.description")
-            : L.string("settings.projects.mode.running.description")
     }
 }
 
@@ -271,6 +265,9 @@ private struct ModeSwitch: View {
 private struct ProjectRowView: View {
     let project: ProjectConfig
     let showsPin: Bool
+    let pair: ProjectPairState?
+    let showsServer: Bool
+    let onTogglePair: (String, Bool) -> Void
     let isSelected: Bool
     let iconMenuOpen: Bool
     let recentEmojis: [String]
@@ -289,10 +286,20 @@ private struct ProjectRowView: View {
         HStack(spacing: Theme.Spacing.md) {
             glyphButton
             VStack(alignment: .leading, spacing: 2) {
-                Text(project.name)
-                    .font(.system(size: Theme.FontSize.body))
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(1)
+                HStack(spacing: Theme.Spacing.xs) {
+                    Text(project.name)
+                        .font(.system(size: Theme.FontSize.body))
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(1)
+                    if case .paired = pair {
+                        PairMarks()
+                    } else if project.onServer && showsServer {
+                        Image(systemName: "server.rack")
+                            .font(.system(size: Theme.FontSize.caption))
+                            .foregroundStyle(Theme.textFaint)
+                    }
+                }
+                .help(pairHelp)
                 Text(project.path)
                     .font(.system(size: Theme.FontSize.caption, design: .monospaced))
                     .foregroundStyle(Theme.textFaint)
@@ -311,6 +318,21 @@ private struct ProjectRowView: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: onSelect)
+        .contextMenu {
+            switch pair {
+            case .paired(let name):
+                Button(L.string("settings.server.pair.break")) { onTogglePair(name, false) }
+            case .broken(let name):
+                Button(L.string("settings.server.pair.restore")) { onTogglePair(name, true) }
+            case nil:
+                EmptyView()
+            }
+        }
+    }
+
+    private var pairHelp: String {
+        if case .paired = pair { return L.string("settings.projects.pair.help") }
+        return ""
     }
 
     private var glyphButton: some View {
@@ -572,38 +594,32 @@ private struct ProjectsErrorState: View {
     }
 }
 
-/// Names that exist on the Mac and on the server. Each is one project until
-/// the pair is broken; broken, it is two (the Mac folder and the server one).
-private struct ProjectsPairsBlock: View {
-    @ObservedObject var configStore: ConfigStore
-    let places: [ProjectPlaces]
+enum ProjectPairState: Equatable {
+    case paired(String)
+    case broken(String)
 
-    private var names: [String] {
-        Array(Set(places.filter { $0.kind == .paired || $0.unpaired }.map(\.name))).sorted()
+    /// Folder names that exist on both machines, paired or broken by hand.
+    static func names(in places: [ProjectPlaces]) -> Set<String> {
+        Set(places.filter { $0.kind == .paired || $0.unpaired }.map(\.name))
     }
 
+    /// The Mac entry carries the pair; a server-only entry never does.
+    static func of(_ project: ProjectConfig, names: Set<String>, config: AppConfig) -> ProjectPairState? {
+        guard config.server.isActive, !project.onServer else { return nil }
+        let name = (project.path as NSString).lastPathComponent
+        guard names.contains(name) else { return nil }
+        return config.server.unpairedProjects.contains(name) ? .broken(name) : .paired(name)
+    }
+}
+
+/// The two place marks a paired project carries next to its name.
+private struct PairMarks: View {
     var body: some View {
-        if !names.isEmpty {
-            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                ForEach(names, id: \.self) { name in
-                    let broken = configStore.config.server.unpairedProjects.contains(name)
-                    HStack(spacing: Theme.Spacing.sm) {
-                        Image(systemName: "apple.logo")
-                        Image(systemName: "server.rack")
-                        Text(name).lineLimit(1)
-                        Spacer()
-                        Button(L.string(broken ? "settings.server.pair.restore" : "settings.server.pair.break")) {
-                            configStore.setPaired(name, paired: broken)
-                        }
-                        .buttonStyle(.link)
-                    }
-                    .font(.system(size: Theme.FontSize.small))
-                    .foregroundStyle(Theme.textDim)
-                }
-            }
-            .padding(.horizontal, Theme.Spacing.lg)
-            .padding(.vertical, Theme.Spacing.sm)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(spacing: 2) {
+            Image(systemName: "apple.logo")
+            Image(systemName: "server.rack")
         }
+        .font(.system(size: Theme.FontSize.caption))
+        .foregroundStyle(Theme.textFaint)
     }
 }

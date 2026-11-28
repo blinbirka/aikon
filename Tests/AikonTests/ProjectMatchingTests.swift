@@ -132,3 +132,35 @@ private func config(_ projects: [ProjectConfig], menuMode: MenuMode = .pinned) -
     #expect(Project(path: "/tmp/a", name: "A", emoji: "   ", iconPath: nil).emoji == nil)
     #expect(Project(path: "/tmp/a", name: "A", emoji: "🚀", iconPath: nil).emoji == "🚀")
 }
+
+@Test func aBranchCopyBorrowsTheMainProjectsLook() {
+    let lookup = ProjectMatching.lookup(config([
+        ProjectConfig(path: "/Users/example/Projects/tasks-hub", name: "Tasks", iconPath: "/icons/hub.png"),
+        ProjectConfig(path: "/Users/example/Projects/tg-buddy", name: "Buddy", emoji: "🤖"),
+        ProjectConfig(path: "/Users/example/Projects/tg-buddy-fmt", name: "Buddy fmt")
+    ]))
+    // Unconfigured copy: its own folder name, the project's picture.
+    let pay = ProjectMatching.knownProject(at: "/Users/example/Projects/tasks-hub-pay", config: lookup)
+    #expect(pay?.name == "tasks-hub-pay")
+    #expect(pay?.iconPath == "/icons/hub.png")
+    // Configured copy without a look keeps its name and takes the emoji.
+    let fmt = ProjectMatching.knownProject(at: "/Users/example/Projects/tg-buddy-fmt", config: lookup)
+    #expect(fmt?.name == "Buddy fmt")
+    #expect(fmt?.emoji == "🤖")
+}
+
+@Test func onlyARealCopyBorrowsALook() {
+    let lookup = ProjectMatching.lookup(config([
+        ProjectConfig(path: "/Users/example/Projects/a", name: "A", emoji: "🅰️"),
+        ProjectConfig(path: "/Users/example/Projects/a-b", name: "AB", emoji: "🅱️"),
+        ProjectConfig(path: "/Users/example/Projects/own", name: "Own", emoji: "🟢"),
+        ProjectConfig(path: "/Users/example/Projects/own-copy", name: "Own copy", emoji: "🔵")
+    ]))
+    // The longest matching name wins.
+    #expect(ProjectMatching.knownProject(at: "/Users/example/Projects/a-b-c", config: lookup)?.emoji == "🅱️")
+    // A look picked by hand stays.
+    #expect(ProjectMatching.knownProject(at: "/Users/example/Projects/own-copy", config: lookup)?.emoji == "🔵")
+    // No dash, or another folder: not a copy.
+    #expect(ProjectMatching.knownProject(at: "/Users/example/Projects/a.bak", config: lookup) == nil)
+    #expect(ProjectMatching.knownProject(at: "/Users/example/Other/a-b", config: lookup) == nil)
+}
