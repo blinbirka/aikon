@@ -26,7 +26,9 @@ This is what the code does, not a promise beyond what's checked in:
 
 - It reads Claude Code session transcript files from disk, locally, from the
   folder set in Settings (`~/.claude/projects` by default). It also reads
-  the list of folders VS Code currently has open, and the review queue in
+  the list of folders VS Code currently has open, Claude Code's records of
+  running sessions in `~/.claude/sessions` and the arguments of running
+  processes (to tell an open tab from a closed one), and the review queue in
   `~/.claude/review-queue` (small JSON files other local tools write, one per
   session), including its `clear/` subfolder of markers. None of it leaves the
   machine. The one thing Aikon writes there is a delete: pressing the

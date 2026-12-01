@@ -215,6 +215,7 @@ enum TranscriptIndex {
                                                 includingPropertiesForKeys: nil)) ?? []
         // computed once per cycle, not once per file
         let openFolders = OpenWindows.folders()
+        let live = LiveSessions.ids(projectsRoot: root)
 
         for dir in dirs {
             let files = (try? fm.contentsOfDirectory(at: dir,
@@ -253,6 +254,10 @@ enum TranscriptIndex {
                 if !windowOpen,
                    let last = lastEntry(in: file, touched: touched),
                    now.timeIntervalSince(last) >= staleAfter { continue }
+                // An open folder keeps every session of the last day, including
+                // tabs she has closed; a session with no Claude process left is
+                // closed, whatever its folder.
+                if let live, !live.contains(id) { continue }
 
                 out[id] = Entry(path: path, touched: touched, file: file, byProgram: startedByProgram(file))
             }

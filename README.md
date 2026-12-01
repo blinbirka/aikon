@@ -46,10 +46,13 @@ alone. Remove it from the same screen.
 ## What it reads
 
 Session transcripts from the folder set in Settings (`~/.claude/projects` by
-default), the list of folders your editor has open, and the review queue in
-`~/.claude/review-queue` (and its `clear/` subfolder). All of it already sits
-on your disk. Only the working folder and the reason a session stopped are read
-out of a transcript, never the conversation itself.
+default), the list of folders your editor has open, Claude Code's own records
+of running sessions in `~/.claude/sessions` together with the arguments of
+running processes (to tell an open tab from a closed one), and the review queue
+in `~/.claude/review-queue` (and its `clear/` subfolder). All of it already
+sits on your disk. Out of a transcript Aikon reads the working folder, the
+reason a session stopped, when it last wrote, and whether background work it
+started has reported back, never the conversation itself.
 
 Aikon makes one network request: to GitHub, at most once every three days, to check for a
 newer release. Turn it off in Settings and it's gone entirely.

@@ -194,3 +194,39 @@ private func realFolder(in root: URL, name: String) throws -> String {
         #expect(TranscriptIndex.index(now: now)[id]?.path == path)
     }
 }
+
+/// A closed tab leaves its transcript behind in a folder that is still open;
+/// only sessions held by a live process stay.
+@Test @MainActor func aSessionWithNoLiveProcessIsClosed() throws {
+    try withFakeProjectsRoot { box in
+        // Records sit next to the transcripts folder, so it is nested here to
+        // keep them inside the test's own box.
+        let projects = box.appending(path: "projects")
+        TranscriptIndex.root = projects
+        let dir = try sessionFolder(in: projects)
+        let path = try realFolder(in: box, name: "project")
+        let now = Date()
+        let open = UUID().uuidString.lowercased(), closed = UUID().uuidString.lowercased()
+        try writeTranscript(in: dir, uuid: open, cwd: path, mtime: now)
+        try writeTranscript(in: dir, uuid: closed, cwd: path, mtime: now)
+
+        // Claude Code keeps its records next to the transcripts folder.
+        let records = box.appending(path: "sessions")
+        try FileManager.default.createDirectory(at: records, withIntermediateDirectories: true)
+        let mine = ProcessInfo.processInfo.processIdentifier
+        try Data(#"{"pid":\#(mine),"sessionId":"\#(open)"}"#.utf8)
+            .write(to: records.appending(path: "\(mine).json"))
+        try Data(#"{"pid":999999,"sessionId":"\#(closed)"}"#.utf8)
+            .write(to: records.appending(path: "999999.json"))
+
+        let entries = TranscriptIndex.index(now: now)
+        #expect(entries[open]?.path == path)
+        #expect(entries[closed] == nil)
+    }
+}
+
+@Test func resumeArgumentsInBothSpellings() {
+    #expect(LiveSessions.resumed(in: ["claude", "--resume=abc", "--verbose"]) == ["abc"])
+    #expect(LiveSessions.resumed(in: ["claude", "--resume", "def"]) == ["def"])
+    #expect(LiveSessions.resumed(in: ["claude", "--verbose"]).isEmpty)
+}
