@@ -168,6 +168,16 @@ struct MenuView: View {
 
             Button {
                 NotificationCenter.default.post(name: .aikonClosePanel, object: nil)
+                NotificationCenter.default.post(name: .aikonOpenBoard, object: nil)
+            } label: {
+                Text(L.string("menu.board"))
+                    .font(.system(size: 13))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(FooterRowStyle())
+
+            Button {
+                NotificationCenter.default.post(name: .aikonClosePanel, object: nil)
                 NotificationCenter.default.post(name: .aikonOpenSettings, object: nil)
             } label: {
                 Text(L.string("menu.settings"))
@@ -278,46 +288,12 @@ struct MenuView: View {
                           })
     }
 
-    /// Opens a project where `place` says, or where a plain click goes when it
-    /// is nil. The server is only ever opened while it answers.
-    private func openTargets(_ targets: OpenTargets, place: Place?) {
-        // A button pick is taken as is, except the server while it is down.
-        let picked = place.flatMap { $0 == .server && !model.serverOnline ? nil : $0 }
-        guard let place = picked ?? targets.clickPlace(serverOnline: model.serverOnline) else { return }
-        switch place {
-        case .mac:
-            if let path = targets.macPath { Opener.reveal(path: path) }
-        case .server:
-            if let path = targets.serverPath {
-                Opener.revealServer(host: model.serverStatus.host, path: path)
-            }
-        }
-    }
-
-    private func openSession(_ session: Session) {
-        model.markSeen(session)
-        guard showPlaces else { Opener.reveal(path: session.path); return }
-        openTargets(model.targets(path: session.path, primary: session.place,
-                                  serverPath: session.serverPath), place: nil)
-    }
-
-    private func openQueued(_ entry: ReviewEntry, in group: QueueGroup) {
-        guard showPlaces, entry.place == .server else {
-            Opener.revealSession(path: group.path, sessionID: entry.sessionID)
-            return
-        }
-        guard model.serverOnline else { return }
-        Opener.revealServerSession(host: model.serverStatus.host,
-                                   path: entry.serverPath ?? group.path,
-                                   sessionID: entry.sessionID)
-    }
-
-    private func openQueuedFolder(_ group: QueueGroup) {
-        guard let first = group.entries.first else { return }
-        guard showPlaces, first.place == .server else { Opener.reveal(path: group.path); return }
-        guard model.serverOnline else { return }
-        Opener.revealServer(host: model.serverStatus.host, path: first.serverPath ?? group.path)
-    }
+    // The opening itself lives on the model (`SessionOpening.swift`), shared
+    // with the session board.
+    private func openTargets(_ targets: OpenTargets, place: Place?) { model.open(targets, place: place) }
+    private func openSession(_ session: Session) { model.open(session) }
+    private func openQueued(_ entry: ReviewEntry, in group: QueueGroup) { model.open(entry, in: group) }
+    private func openQueuedFolder(_ group: QueueGroup) { model.openFolder(of: group) }
 }
 
 /// "Server offline · seen 5 min ago": a quiet line above the footer.

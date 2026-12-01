@@ -33,3 +33,15 @@ import Foundation
     #expect(OpenWindows.pathAsOpened("/Users/example/Projects/alpha")
             == "/Users/example/Projects/alpha")
 }
+
+@Test func aServerFolderKeepsTheAliasItsWindowWasOpenedWith() {
+    let json = """
+    {"windowsState":{"lastActiveWindow":{"remoteAuthority":"ssh-remote+devbox-home"},
+     "openedWindows":[
+       {"folder":"vscode-remote://ssh-remote%2Bdevbox-home/home/demo/Projects/alpha","remoteAuthority":"ssh-remote+devbox-home"},
+       {"folder":"vscode-remote://ssh-remote%2Bdevbox/home/demo/Projects/%D0%B1%D0%B5%D1%82%D0%B0"},
+       {"folder":"file:///Users/demo/Projects/alpha"}]}}
+    """
+    let found = OpenWindows.parseRemote(Data(json.utf8))
+    #expect(found == ["/home/demo/Projects/alpha": "devbox-home", "/home/demo/Projects/бета": "devbox"])
+}

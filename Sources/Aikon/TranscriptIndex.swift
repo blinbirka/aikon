@@ -107,6 +107,31 @@ enum TranscriptIndex {
     }
 
     private static var workingCache: [String: (touched: Date, working: Bool?)] = [:]
+    /// Last title seen per file. Kept across tail reads: the title entry is
+    /// written now and then, so a later tail may not hold it any more.
+    private static var titleCache: [String: String] = [:]
+
+    /// The name VS Code shows on the session's tab: her own rename if she gave
+    /// one, otherwise the one Claude Code made up.
+    nonisolated static func title(inTail data: Data) -> String? {
+        var custom: String?
+        var made: String?
+        for line in text(data).components(separatedBy: .newlines) {
+            // Most lines are tool traffic; skip parsing them.
+            guard line.contains("-title\""), let d = line.data(using: .utf8),
+                  let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { continue }
+            switch obj["type"] as? String {
+            case "custom-title": custom = (obj["customTitle"] as? String) ?? custom
+            case "ai-title": made = (obj["aiTitle"] as? String) ?? made
+            default: break
+            }
+        }
+        let picked = (custom ?? made)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return picked?.isEmpty == false ? picked : nil
+    }
+
+    /// Read in the same pass as `isWorking`, so only after it.
+    static func title(_ entry: Entry) -> String? { titleCache[entry.file.path] }
 
     /// Whether a session is working right now or waiting on the person.
     ///
@@ -162,7 +187,10 @@ enum TranscriptIndex {
             let window: UInt64 = 128 * 1024
             let size = (try? handle.seekToEnd()) ?? 0
             try? handle.seek(toOffset: size > window ? size - window : 0)
-            if let data = try? handle.readToEnd() { answer = working(inTail: data) }
+            if let data = try? handle.readToEnd() {
+                answer = working(inTail: data)
+                if let title = title(inTail: data) { titleCache[entry.file.path] = title }
+            }
         }
 
         workingCache[entry.file.path] = (entry.touched, answer)

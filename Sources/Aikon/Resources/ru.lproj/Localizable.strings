@@ -87,6 +87,7 @@
 "settings.general.language.ru" = "Русский";
 "settings.general.launchAtLogin" = "Запускать при входе в систему";
 "settings.general.checkForUpdates" = "Проверять обновления";
+"settings.general.openBoardAtLaunch" = "Открывать окно сессий при запуске";
 
 /* Окно настроек: раздел «Настройки» — группа «Статусы» */
 "settings.group.statuses" = "Статусы";
@@ -148,6 +149,7 @@
 "place.openMac" = "Открыть на маке";
 "place.openServer" = "Открыть на сервере";
 "server.offline" = "Сервер недоступен";
+"server.homeFolder" = "Домашняя папка";
 "server.offline.seenMinutes" = "Сервер недоступен · был %d мин назад";
 "server.offline.seenHours" = "Сервер недоступен · был %d ч назад";
 "server.offline.seenDays" = "Сервер недоступен · был %d дн назад";
@@ -161,3 +163,7 @@
 "settings.server.pair.break" = "Разорвать пару";
 "settings.server.pair.restore" = "Восстановить пару";
 "settings.projects.pair.help" = "Есть и на маке, и на сервере. Разорвать пару — правый клик";
+
+"board.empty" = "Сессий нет";
+"board.window.title" = "Сессии";
+"menu.board" = "Окно сессий";

@@ -87,6 +87,7 @@
 "settings.general.language.ru" = "Русский";
 "settings.general.launchAtLogin" = "Launch at login";
 "settings.general.checkForUpdates" = "Check for updates";
+"settings.general.openBoardAtLaunch" = "Open the sessions window at launch";
 
 /* Settings window: "Settings" section — Statuses group */
 "settings.group.statuses" = "Statuses";
@@ -148,6 +149,7 @@
 "place.openMac" = "Open on this Mac";
 "place.openServer" = "Open on the server";
 "server.offline" = "Server offline";
+"server.homeFolder" = "Home folder";
 "server.offline.seenMinutes" = "Server offline · seen %d min ago";
 "server.offline.seenHours" = "Server offline · seen %d h ago";
 "server.offline.seenDays" = "Server offline · seen %d d ago";
@@ -161,3 +163,7 @@
 "settings.server.pair.break" = "Break pair";
 "settings.server.pair.restore" = "Restore pair";
 "settings.projects.pair.help" = "On the Mac and on the server. Right-click to break the pair";
+
+"board.empty" = "No sessions running";
+"board.window.title" = "Sessions";
+"menu.board" = "Sessions window";

@@ -60,6 +60,7 @@ enum Opener {
 
     /// Opens a folder on the server in a Remote-SSH window.
     static func revealServer(host: String, path: String) {
+        let host = OpenWindows.remoteHost(for: path) ?? host
         guard let arguments = remoteArguments(host: host, path: path) else {
             FileHandle.standardError.write(Data("panel: refusing to open an unsafe server target\n".utf8))
             return

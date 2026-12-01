@@ -7,6 +7,8 @@ extension ServerDump {
         var mtime: Double
         var cwd: String?
         var tail: [String]
+        var titles: [String] = []
+        var byProgram = false
     }
 
     /// nil when the dump is not complete (no start or no end line): half a dump
@@ -20,6 +22,8 @@ extension ServerDump {
         var stateRows: [(name: String, content: String, mtime: Double)] = []
         var queue: [ReviewEntry] = []
         var clearRows: [(cwd: String, at: Double)] = []
+        var records = 0
+        var live = Set<String>()
 
         var current: Pending?
         var finished: [Pending] = []
@@ -43,6 +47,8 @@ extension ServerDump {
                     current?.cwd = TranscriptIndex.findCWD(in: Data(field(1).utf8))
                 }
             case "L": if current != nil { current?.tail.append(field(1)) }
+            case "N": if current != nil { current?.titles.append(field(1)) }
+            case "P": if current != nil { current?.byProgram = TranscriptIndex.startedByProgram(in: Data(field(1).utf8)) }
             case "Q":
                 // The entry id is the file name; it must be safe to put in a
                 // shell later, so an odd name stays readable but undeletable.
@@ -55,6 +61,11 @@ extension ServerDump {
                 queue.append(entry)
             case "K":
                 if let m = ReviewQueue.decodeMarker(Data(field(1).utf8)) { clearRows.append((m.cwd, m.at)) }
+            case "R":
+                // A session Claude Code has a record of; "1" while its process
+                // runs (see `LiveSessions` for why the folder isn't enough).
+                records += 1
+                if field(2) == "1" { live.insert(field(1)) }
             case "E": ended = true
             default: continue
             }
@@ -71,7 +82,9 @@ extension ServerDump {
             let touched = local(t.mtime)
             if let old = transcripts[t.id], old.touched > touched { continue }
             transcripts[t.id] = .init(id: t.id, cwd: cwd, touched: touched,
-                                      working: TranscriptIndex.working(inTail: Data(t.tail.joined(separator: "\n").utf8)))
+                                      working: TranscriptIndex.working(inTail: Data(t.tail.joined(separator: "\n").utf8)),
+                                      title: TranscriptIndex.title(inTail: Data(t.titles.joined(separator: "\n").utf8)),
+                                      byProgram: t.byProgram)
         }
 
         var latest: [String: [StateFile]] = [:]
@@ -109,6 +122,7 @@ extension ServerDump {
                               projectNames: projectNames,
                               transcripts: transcripts.values.sorted { $0.id < $1.id },
                               states: latest.compactMapValues(StateReader.latest),
-                              quiets: quiets, queue: shifted, clear: clear)
+                              quiets: quiets, queue: shifted, clear: clear,
+                              live: records > 0 ? live : nil)
     }
 }

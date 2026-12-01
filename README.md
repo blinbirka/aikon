@@ -20,6 +20,15 @@ network). Hover a session and press the checkmark to mark it reviewed (this
 deletes its file from the queue folder). A finished session that said it needs
 nothing from you shows "nothing for you".
 
+"Sessions window" in the menu opens every running session as a two-column
+list of large rows, made for a small touch screen beside the laptop: one row
+per session, a project's sessions together under its name; tap a row and
+VS Code opens that session's tab. On the
+maintainer's desk, any extra display other than the main Lenovo monitor is
+taken for the touch screen. With "Open the sessions window at launch" on in
+Settings (off by default), the window opens at launch, full screen on that
+display.
+
 ## Install
 
 1. Download the zip from [Releases](../../releases), unzip it, drag **Aikon**
@@ -49,18 +58,20 @@ Session transcripts from the folder set in Settings (`~/.claude/projects` by
 default), the list of folders your editor has open, Claude Code's own records
 of running sessions in `~/.claude/sessions` together with the arguments of
 running processes (to tell an open tab from a closed one), and the review queue
-in `~/.claude/review-queue` (and its `clear/` subfolder). All of it already
-sits on your disk. Out of a transcript Aikon reads the working folder, the
-reason a session stopped, when it last wrote, and whether background work it
-started has reported back, never the conversation itself.
+in `~/.claude/review-queue` (and its `clear/` subfolder), and the window
+colour from a project folder's `.vscode/settings.json` for the session
+window. All of it already sits on your disk. Out of a transcript Aikon reads the working folder, the
+reason a session stopped, the session's tab name, when it last wrote, and
+whether background work it started has reported back, never the conversation
+itself.
 
 Aikon makes one network request: to GitHub, at most once every three days, to check for a
 newer release. Turn it off in Settings and it's gone entirely.
 
 Only if you switch it on in Settings (Server, off by default), Aikon also opens
 one ssh connection a minute to your own server, named by an alias from your
-`~/.ssh/config`, to read the same things there: session status, project
-folders and the review queue. Pressing "Reviewed" on a server entry deletes
+`~/.ssh/config`, to read the same things there: session status and tab names,
+project folders and the review queue. Pressing "Reviewed" on a server entry deletes
 that file on the server. Server status can lag by a few minutes, and when the
 server is unreachable its rows are dimmed.
 

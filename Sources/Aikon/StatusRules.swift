@@ -23,7 +23,19 @@ enum StatusRules {
     /// all. Such files do occur — a window opened, a prompt was written, no reply
     /// ever came — and they used to show up as "working" for hours.
     static func decide(_ input: Input) -> (status: SessionStatus, since: Date)? {
-        if let marker = input.marker,
+        var marker = input.marker
+        // Claude Code sends idle_prompt when a finished turn has sat a minute
+        // without input, and the hook files it as ❓. It is a reminder, not a
+        // question: on 01.12 jezik showed "needs answer" 76 s after its turn
+        // ended, while its agent was still checking the work. A real question
+        // (Elicitation, agent_needs_input) comes mid-turn, so a ❓ written after
+        // the turn's end (.quiet, written with 🏁) with the turn not resumed
+        // counts as that end.
+        if let m = marker, m.status == .needsAnswer, let end = input.quiet, m.at > end,
+           input.working != .some(true) {
+            marker = StateFile(uuid: m.uuid, status: .finished, at: end)
+        }
+        if let marker,
            marker.at.addingTimeInterval(markerSlack) >= input.touched {
             // 🏁 fires at the end of every turn, including one that has just
             // launched background work, and one a Stop hook sends straight

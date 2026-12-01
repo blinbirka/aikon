@@ -100,3 +100,26 @@ private let t0 = Date(timeIntervalSince1970: 1_788_400_000)
                                      quiet: nil, working: true))
     #expect(v?.status == .needsAnswer)
 }
+
+/// idle_prompt arrives a minute after the turn ended and lands as ❓; with
+/// an agent still running the session is working, not asking.
+@Test func idleReminderAfterTheTurnEndIsNotAQuestion() {
+    let end = t0, reminder = t0.addingTimeInterval(76)
+    let busy = StatusRules.decide(.init(touched: end,
+                                        marker: StateFile(uuid: "a", status: .needsAnswer, at: reminder),
+                                        quiet: end, working: false, backgroundWork: true))
+    #expect(busy?.status == .working)
+    let idle = StatusRules.decide(.init(touched: end,
+                                        marker: StateFile(uuid: "a", status: .needsAnswer, at: reminder),
+                                        quiet: end, working: false))
+    #expect(idle?.status == .finished)
+    #expect(idle?.since == end)
+}
+
+/// A question asked mid-turn, after an earlier turn ended, still needs her.
+@Test func aQuestionInALaterTurnStillNeedsHer() {
+    let v = StatusRules.decide(.init(touched: t0.addingTimeInterval(300),
+                                     marker: StateFile(uuid: "a", status: .needsAnswer, at: t0.addingTimeInterval(305)),
+                                     quiet: t0, working: true))
+    #expect(v?.status == .needsAnswer)
+}

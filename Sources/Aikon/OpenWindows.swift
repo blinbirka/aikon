@@ -61,8 +61,44 @@ enum OpenWindows {
         return found
     }
 
+    /// Server folder → the ssh alias its open Remote-SSH window was opened
+    /// with. One server can sit behind several aliases (at home and away), and
+    /// VS Code counts each as a different machine: opening the folder through
+    /// another alias would give her a second window.
+    nonisolated static func parseRemote(_ data: Data) -> [String: String] {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let state = root["windowsState"] as? [String: Any] else { return [:] }
+        var windows: [[String: Any]] = []
+        if let last = state["lastActiveWindow"] as? [String: Any] { windows.append(last) }
+        if let opened = state["openedWindows"] as? [[String: Any]] { windows += opened }
+
+        var found: [String: String] = [:]
+        for window in windows {
+            guard let raw = window["folder"] as? String, let url = URL(string: raw),
+                  url.scheme == "vscode-remote",
+                  let authority = url.host(percentEncoded: false), authority.hasPrefix("ssh-remote+") else { continue }
+            let path = url.path(percentEncoded: false)
+            if found[path] == nil { found[path] = String(authority.dropFirst("ssh-remote+".count)) }
+        }
+        return found
+    }
+
+    private static var remoteCache: (at: Date, byPath: [String: String])?
+
+    /// The alias the server folder's window is open with, nil when none is.
+    static func remoteHost(for path: String) -> String? {
+        if let remoteCache, Date().timeIntervalSince(remoteCache.at) < ttl { return remoteCache.byPath[path] }
+        var found: [String: String] = [:]
+        if isVSCodeRunning(), let editor = Editor.preferred(),
+           let data = try? Data(contentsOf: storage(for: editor)) {
+            found = parseRemote(data)
+        }
+        remoteCache = (Date(), found)
+        return found[path]
+    }
+
     /// Tests only: reset the ten-second cache.
-    static func forgetCache() { cache = nil; lastGood = [:] }
+    static func forgetCache() { cache = nil; remoteCache = nil; lastGood = [:] }
 
     static func folders() -> Set<String> {
         Set(map().keys)

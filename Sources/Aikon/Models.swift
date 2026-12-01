@@ -45,4 +45,6 @@ struct Session: Identifiable, Equatable {
     var serverPath: String?
     /// The same project's session on the other machine, when there is one.
     var other: PlaceStatus?
+    /// The VS Code tab name; only the session board shows it.
+    var title: String?
 }

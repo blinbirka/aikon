@@ -35,6 +35,50 @@ struct ServerDumpTests {
         #expect(snap.transcripts[0].working == true)
     }
 
+    @Test func aServerSessionCarriesItsTabNameHerRenameFirst() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let lines = transcriptLines(id: "s1", cwd: "/home/demo/Projects/alpha",
+                                    mtime: now.timeIntervalSince1970 - 60, last: serverWorking)
+        let made = "N\t" + #"{"type":"ai-title","aiTitle":"Fix the login","sessionId":"s1"}"#
+        let renamed = "N\t" + #"{"type":"custom-title","customTitle":"Login bug","sessionId":"s1"}"#
+        let bare = try #require(ServerDump.parse(makeDump(now: now.timeIntervalSince1970, extra: lines + [made]),
+                                                 host: "h", now: now))
+        #expect(bare.transcripts[0].title == "Fix the login")
+        // The title lines must not count as the transcript's last entry.
+        #expect(bare.transcripts[0].working == true)
+        let snap = try #require(ServerDump.parse(makeDump(now: now.timeIntervalSince1970, extra: lines + [made, renamed]),
+                                                 host: "h", now: now))
+        #expect(snap.transcripts[0].title == "Login bug")
+        let sessions = snap.sessions(places: [], project: { _ in nil })
+        #expect(sessions.map(\.title) == ["Login bug"])
+    }
+
+    @Test func aBotsServerRunIsMarkedAsStartedByAProgram() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let bot = transcriptLines(id: "b1", cwd: "/home/demo/Projects/alpha/tmp/tag-runs/1",
+                                  mtime: now.timeIntervalSince1970 - 60, last: serverWorking)
+            + ["P\t" + #"{"entrypoint":"sdk-cli"}"#]
+        let hers = transcriptLines(id: "s1", cwd: "/home/demo/Projects/alpha",
+                                   mtime: now.timeIntervalSince1970 - 60, last: serverWorking)
+            + ["P\t" + #"{"entrypoint":"claude-vscode"}"#]
+        let snap = try #require(ServerDump.parse(makeDump(now: now.timeIntervalSince1970, extra: bot + hers),
+                                                 host: "h", now: now))
+        #expect(snap.transcripts.filter(\.byProgram).map(\.id) == ["b1"])
+    }
+
+    @Test func aSessionInTheServersHomeFolderShowsAsTheHomeFolder() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let home = transcriptLines(id: "h1", cwd: "/home/demo", mtime: now.timeIntervalSince1970 - 60, last: serverWorking)
+        let elsewhere = transcriptLines(id: "o1", cwd: "/home/demo/Obsidian", mtime: now.timeIntervalSince1970 - 60,
+                                        last: serverWorking)
+        let snap = try #require(ServerDump.parse(makeDump(now: now.timeIntervalSince1970, extra: home + elsewhere),
+                                                 host: "h", now: now))
+        let sessions = snap.sessions(places: [], project: { _ in nil })
+        #expect(sessions.map(\.id) == ["h1"])
+        #expect(sessions.first?.project?.name == L.string("server.homeFolder"))
+        #expect(sessions.first?.serverPath == "/home/demo")
+    }
+
     @Test func aDumpWithoutTheEndLineIsRejected() {
         let now = Date()
         #expect(ServerDump.parse(makeDump(now: now.timeIntervalSince1970, ended: false), host: "h", now: now) == nil)
@@ -92,4 +136,24 @@ struct ServerDumpTests {
         #expect(!s.contains("rm "))
         #expect(!s.contains("review-queue/sessions"))
     }
+}
+
+/// She closed a server tab and its session still showed "done": with session
+/// records on the server, only sessions a running process holds stay.
+@Test func aServerSessionWithNoRunningProcessIsClosed() throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let t = now.timeIntervalSince1970 - 60
+    let text = makeDump(now: t + 60, extra:
+        transcriptLines(id: "open", cwd: "/home/demo/Projects/alpha", mtime: t, last: serverDone)
+        + transcriptLines(id: "closed", cwd: "/home/demo/Projects/alpha", mtime: t, last: serverDone)
+        + ["R\topen\t1", "R\tclosed\t0"])
+    let snap = try #require(ServerDump.parse(text, host: "devbox", now: now))
+    let ids = snap.sessions(places: [], project: { _ in nil }).map(\.id)
+    #expect(ids == ["open"])
+
+    // A server with no records keeps the old rule.
+    let old = try #require(ServerDump.parse(makeDump(now: t + 60, extra:
+        transcriptLines(id: "closed", cwd: "/home/demo/Projects/alpha", mtime: t, last: serverDone)),
+        host: "devbox", now: now))
+    #expect(old.sessions(places: [], project: { _ in nil }).map(\.id) == ["closed"])
 }

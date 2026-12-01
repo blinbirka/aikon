@@ -289,6 +289,8 @@ struct SettingsSectionView: View {
                 CardDivider()
                 launchAtLoginRow
                 CardDivider()
+                openBoardAtLaunchRow
+                CardDivider()
                 checkForUpdatesRow
             }
         }
@@ -401,6 +403,21 @@ struct SettingsSectionView: View {
             get: { launchAtLoginEnabled },
             set: { setLaunchAtLogin($0) }
         )
+    }
+
+    private var openBoardAtLaunchRow: some View {
+        HStack {
+            Text(L.string("settings.general.openBoardAtLaunch"))
+                .font(.system(size: Theme.FontSize.body))
+                .foregroundStyle(Theme.textPrimary)
+            Spacer()
+            Toggle("", isOn: Binding(get: { configStore.config.openBoardAtLaunch },
+                                     set: { configStore.setOpenBoardAtLaunch($0) }))
+                .labelsHidden()
+                .toggleStyle(.switch)
+        }
+        .padding(.horizontal, Theme.Spacing.lg)
+        .padding(.vertical, Theme.Spacing.md)
     }
 
     private var checkForUpdatesRow: some View {

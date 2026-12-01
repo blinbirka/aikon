@@ -30,6 +30,9 @@ final class PanelModel: ObservableObject {
     /// Folders with sessions in the review queue, most urgent first. A queued
     /// folder is listed only here, not again in its status group below.
     @Published private(set) var queued: [QueueGroup] = []
+    /// Every session she could tap on the session board, one per session
+    /// rather than one per folder (see `boardSessions(_:now:)`).
+    @Published private(set) var boardSessions: [Session] = []
     @Published private(set) var idleProjects: [Project] = []
     @Published private(set) var pinnedProjects: [Project] = []
     @Published private(set) var limits: Limits?
@@ -291,6 +294,7 @@ final class PanelModel: ObservableObject {
         let transcripts = TranscriptIndex.index(now: now)
 
         var sessions: [Session] = []
+        var programRuns: Set<String> = []
         for (id, entry) in transcripts {   // index() already returned only live ones
             // The actual decision lives in StatusRules: markers ⚠️ and ❓ are never
             // removed and can stick around, the .quiet sentinel is a leftover from
@@ -309,7 +313,9 @@ final class PanelModel: ObservableObject {
                                     since: verdict.since,
                                     touched: entry.touched,
                                     project: ProjectMatching.knownProject(at: entry.path, config: lookup),
-                                    branch: branchCache[entry.path]))
+                                    branch: branchCache[entry.path],
+                                    title: TranscriptIndex.title(entry)))
+            if entry.byProgram { programRuns.insert(id) }
         }
 
         let mac = macProjects()
@@ -318,11 +324,14 @@ final class PanelModel: ObservableObject {
                                      serverHome: serverSnapshot?.home ?? "", serverNames: serverSnapshot?.projectNames ?? [],
                                      unpaired: Set(config.server.unpairedProjects))
         if let snap = serverSnapshot {
+            programRuns.formUnion(snap.transcripts.filter(\.byProgram).map(\.id))
             for var s in snap.sessions(places: places, project: { ProjectMatching.knownProject(at: $0, config: lookup) }) {
                 s.branch = nil
                 sessions.append(s)
             }
         }
+
+        boardSessions = Self.boardSessions(sessions.filter { !programRuns.contains($0.id) }, now: now)
 
         // Claude Code creates a separate session file not just per window: service
         // launches and background-task wakeups get their own transcript too. Because
@@ -425,6 +434,20 @@ final class PanelModel: ObservableObject {
     /// write, not importance. "Done" can't outrank "working": a session could
     /// write in the same second, and the row would show "done 39 minutes ago" —
     /// telling the user everything had stopped when work was still going on.
+    /// The board lists sessions, not folders. An open VS Code window keeps
+    /// every transcript of the last day "live" (`TranscriptIndex.openWindowLimit`),
+    /// most of them long over, so a folder keeps only the sessions written to
+    /// in the last half hour plus any that wait for her, and the menu's own
+    /// pick when none of those is left.
+    static func boardSessions(_ all: [Session], now: Date) -> [Session] {
+        Dictionary(grouping: all, by: { "\($0.place)|\($0.path)" }).values.flatMap { folder in
+            let live = folder.filter {
+                $0.status.waitsForHer || now.timeIntervalSince($0.touched) < TranscriptIndex.staleAfter
+            }
+            return live.isEmpty ? representative(of: folder).map { [$0] } ?? [] : live
+        }
+    }
+
     static func representative(of group: [Session]) -> Session? {
         group.max { a, b in
             (a.status.waitsForHer ? 1 : 0, a.touched) < (b.status.waitsForHer ? 1 : 0, b.touched)

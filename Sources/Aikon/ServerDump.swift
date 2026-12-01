@@ -14,6 +14,7 @@ import Foundation
 ///   F <mtime> <path>       a transcript written in the last 30 minutes ...
 ///   C {"cwd":"..."}          ... its working folder ...
 ///   L <json>                 ... and a compact stand-in for each of its last turn entries
+///   R <session id> <0|1>   a Claude Code session record; 1 while its process runs
 ///   Q <file> <json>        a review-queue entry
 ///   K <json>               a "nothing for you" marker from the last 45 minutes
 ///   E                      end; a dump without it was cut off and is thrown away
@@ -30,6 +31,13 @@ enum ServerDump {
     /// megabytes of tool output. `working(inTail:)` only looks at the entry type,
     /// the assistant's `stop_reason` and the shape of a user entry's `content`,
     /// so the server sends just those, as the same JSON shape.
+    ///
+    /// How the session was started (`P`) keeps a bot's scratch runs off the
+    /// sessions window, as on the Mac.
+    ///
+    /// Title entries (`N`) come from the whole file, not the tail: the server
+    /// keeps nothing between polls, and a rename is written once, so a tail
+    /// would lose it. Only the last of each kind is sent, as written.
     static let script = #"""
     LC_ALL=C; export LC_ALL
     H="$HOME"; TAB="$(printf '\t')"
@@ -50,6 +58,11 @@ enum ServerDump {
       printf 'F\t%s\t%s\n' "${m%.*}" "$f"
       x="$(head -c 262144 "$f" | grep -a -m1 -o '"cwd":"[^"]*"' | head -n 1)"
       [ -n "$x" ] && printf 'C\t{%s}\n' "$x"
+      y="$(head -c 262144 "$f" | grep -a -m1 -o '"entrypoint":"[^"]*"' | head -n 1)"
+      [ -n "$y" ] && printf 'P\t{%s}\n' "$y"
+      grep -a '^{"type":"\(custom\|ai\)-title"' "$f" | awk '
+        length($0) < 2048 { if ($0 ~ /^{"type":"custom/) c = $0; else a = $0 }
+        END { if (a != "") print "N\t" a; if (c != "") print "N\t" c }'
       tail -c 131072 "$f" | grep -a '^{.*"type":"\(assistant\|user\)"' | tail -n 8 | awk '
         /"type":"assistant"/ {
           if (match($0, /"stop_reason":"[a-z_]+"/))
@@ -61,6 +74,15 @@ enum ServerDump {
             s = substr($0, RSTART+11, 16); gsub(/[\\"]/, "", s)
             print "L\t{\"type\":\"user\",\"message\":{\"content\":\"" s "\"}}" } }'
     done
+    for f in "$H"/.claude/sessions/*.json; do
+      [ -f "$f" ] || continue
+      p="${f##*/}"; p="${p%.json}"
+      s="$(grep -o '"sessionId":"[^"]*"' "$f" | head -n 1 | cut -d '"' -f 4)"
+      [ -n "$s" ] || continue
+      if kill -0 "$p" 2>/dev/null; then printf 'R\t%s\t1\n' "$s"; else printf 'R\t%s\t0\n' "$s"; fi
+    done
+    ps -eo args= 2>/dev/null | grep -o -e '--resume[= ][0-9a-f-]\{36\}' | cut -c 10- | sort -u |
+    while IFS= read -r s; do printf 'R\t%s\t1\n' "$s"; done
     for f in "$H"/.claude/review-queue/*.json; do
       [ -f "$f" ] || continue
       printf 'Q\t%s\t' "${f##*/}"; tr -d '\n\t' < "$f" | head -c 4096; printf '\n'

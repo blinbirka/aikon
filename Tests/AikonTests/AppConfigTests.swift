@@ -122,3 +122,14 @@ import Foundation
                                              "/Users/example/Projects/beta"])
     #expect(config.projects.map(\.name) == ["alpha", "beta"])
 }
+
+@Test func theSessionsWindowStaysShutAtLaunchUntilSwitchedOn() throws {
+    // An existing config has no such key: someone else's second monitor
+    // must not be taken over after an update.
+    let old = try JSONDecoder().decode(AppConfig.self, from: Data("{}".utf8))
+    #expect(old.openBoardAtLaunch == false)
+    var on = old
+    on.openBoardAtLaunch = true
+    let back = try JSONDecoder().decode(AppConfig.self, from: JSONEncoder().encode(on))
+    #expect(back.openBoardAtLaunch == true)
+}

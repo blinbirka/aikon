@@ -117,8 +117,10 @@ only; nothing is sent anywhere.
 
 Off by default (Settings > Server: switch + host alias from `~/.ssh/config`).
 When on, `ServerClient` polls once a minute over ssh (script via stdin, at most
-one ssh at a time) and `PanelModel` merges the snapshot: sessions, project
-folders, review-queue entries. A folder name that exists on both machines is one
+one ssh at a time) and `PanelModel` merges the snapshot: sessions (with their tab
+names), project folders, review-queue entries. Server sessions count when their folder is
+under `~/Projects` or is the server's home folder itself ("Home folder", 🏠:
+she works from there with no project open). A folder name that exists on both machines is one
 **paired** project (`ProjectPlaces`). In Settings > Projects a paired project
 carries `apple.logo` + `server.rack` next to its name and the pair is broken or
 restored by right-clicking it; there is no separate list of pairs (one line per
@@ -130,7 +132,10 @@ the other place in `Session.other`. With the server on, rows get an `apple.logo`
 or `server.rack` mark; a queue session row has it in front of its title. Clicking
 opens where the most urgent session waits (`OpenTargets`); hovering a paired row
 shows Mac and server buttons. Server opening is `--remote ssh-remote+<host>
-<path>` through the editor CLI, with a `vscode://vscode-remote/...` URL as
+<path>` through the editor CLI, `<host>` being the alias a Remote-SSH window
+already has that folder open with (`OpenWindows.remoteHost`; one server can sit
+behind several aliases and VS Code counts each as another machine), else the
+one from Settings, with a `vscode://vscode-remote/...` URL as
 fallback; a queued server session opens the folder, then after 0.6 s the session
 URL. Offline: the last snapshot stays, server parts are dimmed, server-only rows
 cannot be opened, the menu shows "Server offline, seen N min ago". With the
@@ -138,6 +143,61 @@ server off the menu is exactly the old one.
 
 Screenshots of the server scenes (online, plus `-offline` next to it):
 `.build/release/Aikon --render-screenshot-server out.png`.
+
+## Session board
+
+"Sessions window" in the menu footer opens `SessionBoardWindowCoordinator`'s
+window: every running session (Mac and server, queue entries included, no
+idle or pinned projects) as `SessionBoardView`, two columns of rows in the
+menu's order, built for a 7" touch display at 1024×600 (macOS sometimes scales
+it to 1024×576; the layout is checked at 576). Unlike the menu it lists
+sessions, not folders: `PanelModel.boardSessions` keeps a folder's sessions
+written to in the last 30 minutes or waiting for her (an open VS Code window
+keeps a whole day of transcripts "live"), and the menu's one row when none is
+left; scripted `sdk-…` runs are left out, on the server too (the dump
+carries each transcript's `entrypoint`). A project's sessions form one card
+(her sketch, 01.12): a band in the project's colour with its icon and name,
+then one row per session, every row alike: status symbol with the Mac/server
+mark in its corner, the session name in bold, the ask or status below, the
+age on the right; rows split by a hairline. A project cut by the column break
+gets its band again. The two columns are split where their heights come out
+closest (bands count), one row height for both. The band colour is the
+folder's VS Code window colour (`titleBar.activeBackground`, else
+`peacock.color`, from `.vscode/settings.json`, re-read once a minute), so a
+project looks the same in Aikon and VS Code; without one, the average colour
+of the project's picture or emoji (`ProjectTint`). With 12 sessions in many
+projects rows come out near 48 pt. A row's
+title is the VS Code tab name (`custom-title`, else `ai-title`, read from the
+transcript tail); the server sends the last title entry of each kind from
+the whole file, since it keeps nothing between polls. The display is
+any external one that isn't the Lenovo monitor (vendor 12462) — the 7" reports
+a different maker's number per connection (`TouchScreen`). With Settings >
+General > "Open the sessions window at launch" on (off by default) the window
+opens at launch, full screen on that display (a desktop of its own) or as a
+plain window without it; plugging the display in later doesn't open it. Touch there is clicks only (a separate touch-click agent): no hover, no
+scroll, rows stretch to fill the screen when there are few, text never below
+13. The hosting view accepts the first click, because every tap leaves the
+window inactive behind VS Code. A tap opens that very session's tab, the way
+a review-queue row does (`PanelModel.openSession`, `SessionOpening.swift`). The Dock icon stays while any
+Aikon window is open (`AppActivation`). Pictures at the display's own size:
+`.build/release/Aikon --render-screenshot-board <folder>`.
+
+## Which sessions are live
+
+An open folder used to keep every session of its last day in the menu,
+closed tabs included. Now a session counts only while a `claude` process
+holds it (`LiveSessions`): Claude Code's `~/.claude/sessions/<pid>.json`
+(`sessionId`, alive pid), or `--resume=<id>` in a running process's
+arguments (a restored tab nobody has typed in yet has only that). The server
+dump sends the same as `R` lines. With no records at all (older Claude Code)
+the old rule stands. A closed window's transcript also goes stale by its last
+stamped entry, not the file date: VS Code appends bookkeeping on close.
+
+Status (`StatusRules`): 🏁 loses while the transcript says Claude is back at
+work (a Stop hook sent it on) or background agents / Monitor watches it
+launched have not reported (`BackgroundWork`); background shell commands are
+not counted (dev servers run for hours). A ❓ written after the turn ended
+(idle_prompt, a reminder a minute later) counts as that end, not a question.
 
 ## Settings > Projects list
 

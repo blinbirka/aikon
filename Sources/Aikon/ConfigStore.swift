@@ -161,6 +161,13 @@ final class ConfigStore: ObservableObject {
         save()
     }
 
+    func setOpenBoardAtLaunch(_ value: Bool) {
+        var updated = config
+        updated.openBoardAtLaunch = value
+        config = updated
+        save()
+    }
+
     func setCheckForUpdates(_ value: Bool) {
         var updated = config
         updated.checkForUpdates = value

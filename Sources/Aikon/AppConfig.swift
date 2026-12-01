@@ -88,6 +88,10 @@ struct AppConfig: Codable, Equatable {
     /// Master switch for `UpdateChecker`. Off means no network request is
     /// ever made — not "made and ignored", never sent.
     var checkForUpdates: Bool
+    /// Open the session board when the app starts: full screen on the touch
+    /// display when it is there, a plain window otherwise. Off for a new
+    /// install, so nobody else's second monitor gets taken over.
+    var openBoardAtLaunch: Bool
     /// When `UpdateChecker` last asked GitHub, successfully or not — the
     /// input to "not more than once a day". `nil` means it hasn't checked yet.
     var lastUpdateCheckAt: Date?
@@ -113,6 +117,7 @@ struct AppConfig: Codable, Equatable {
          projects: [ProjectConfig] = [],
          recentEmojis: [String] = [],
          checkForUpdates: Bool = true,
+         openBoardAtLaunch: Bool = false,
          lastUpdateCheckAt: Date? = nil,
          latestKnownVersion: String? = nil,
          forgottenPaths: [String] = [],
@@ -125,6 +130,7 @@ struct AppConfig: Codable, Equatable {
         self.projects = projects
         self.recentEmojis = recentEmojis
         self.checkForUpdates = checkForUpdates
+        self.openBoardAtLaunch = openBoardAtLaunch
         self.lastUpdateCheckAt = lastUpdateCheckAt
         self.latestKnownVersion = latestKnownVersion
         self.forgottenPaths = forgottenPaths
@@ -136,7 +142,7 @@ struct AppConfig: Codable, Equatable {
         // here so decoding can still find it in a config written by an
         // older version of the app (see `init(from:)` below).
         case version, menuMode, showAllVSCodeWindows, language, launchAtLogin, sessionsPath, projects, recentEmojis,
-             checkForUpdates, lastUpdateCheckAt, latestKnownVersion, forgottenPaths, server
+             checkForUpdates, openBoardAtLaunch, lastUpdateCheckAt, latestKnownVersion, forgottenPaths, server
     }
 
     // Every field falls back to its default when missing, so a config file
@@ -171,6 +177,7 @@ struct AppConfig: Codable, Equatable {
         }
         recentEmojis = try c.decodeIfPresent([String].self, forKey: .recentEmojis) ?? []
         checkForUpdates = try c.decodeIfPresent(Bool.self, forKey: .checkForUpdates) ?? true
+        openBoardAtLaunch = try c.decodeIfPresent(Bool.self, forKey: .openBoardAtLaunch) ?? false
         lastUpdateCheckAt = try c.decodeIfPresent(Date.self, forKey: .lastUpdateCheckAt)
         latestKnownVersion = try c.decodeIfPresent(String.self, forKey: .latestKnownVersion)
         forgottenPaths = try c.decodeIfPresent([String].self, forKey: .forgottenPaths) ?? []
@@ -190,6 +197,7 @@ struct AppConfig: Codable, Equatable {
         try c.encode(projects, forKey: .projects)
         try c.encode(recentEmojis, forKey: .recentEmojis)
         try c.encode(checkForUpdates, forKey: .checkForUpdates)
+        try c.encode(openBoardAtLaunch, forKey: .openBoardAtLaunch)
         try c.encodeIfPresent(lastUpdateCheckAt, forKey: .lastUpdateCheckAt)
         try c.encodeIfPresent(latestKnownVersion, forKey: .latestKnownVersion)
         try c.encode(forgottenPaths, forKey: .forgottenPaths)

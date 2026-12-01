@@ -44,8 +44,8 @@ This is what the code does, not a promise beyond what's checked in:
   `ssh` connection a minute to your own server. The host is an alias from your
   `~/.ssh/config`, validated before it becomes an argument (no leading dash, no
   spaces or shell characters); the script it runs is sent over stdin, not
-  built from file contents. It reads session state, project folder names and
-  the review queue there, and pressing "Reviewed" on a server entry deletes
+  built from file contents. It reads session state and tab names, project
+  folder names and the review queue there, and pressing "Reviewed" on a server entry deletes
   that one file on the server (the entry id is validated first). Nothing is
   sent to anyone but that server. Off means no connection is made.
 - It sends no telemetry and no analytics of any kind.

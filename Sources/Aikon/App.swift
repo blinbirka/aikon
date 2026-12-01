@@ -12,11 +12,18 @@ final class AikonAppDelegate: NSObject, NSApplicationDelegate {
     let model = PanelModel()
     private var statusBar: StatusBarController?
     private var settings: SettingsWindowCoordinator?
+    private var board: SessionBoardWindowCoordinator?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.applicationIconImage = AppIcon.image
         settings = SettingsWindowCoordinator(configStore: model.configStore, panel: model)
         statusBar = StatusBarController(model: model)
+        board = SessionBoardWindowCoordinator(panel: model)
+        // A switch in Settings, off for a new install (her call, 01.12): full
+        // screen on the touch display when it is there, on a desktop of its
+        // own; a plain window when it isn't. Plugging the display in later
+        // doesn't open it (her call, 01.12).
+        if model.configStore.config.openBoardAtLaunch { board?.show(on: TouchScreen.find()) }
     }
 
     /// Aikon lives in the menu bar and often has no window open at all. While

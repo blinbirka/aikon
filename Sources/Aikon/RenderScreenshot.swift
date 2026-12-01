@@ -185,3 +185,36 @@ struct ScreenshotComposition: View {
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }
+
+extension RenderScreenshot {
+    /// The folder after `--render-screenshot-board`: the session board at the
+    /// touch display's own size, 1x: 4, 12 and 16 sessions, server offline, empty.
+    static func boardOutputFolder(in arguments: [String] = CommandLine.arguments) -> String? {
+        guard let flagIndex = arguments.firstIndex(of: "--render-screenshot-board"),
+              arguments.count > flagIndex + 1 else { return nil }
+        return arguments[flagIndex + 1]
+    }
+
+    @MainActor
+    static func runBoard(to folder: String) {
+        L.language = .ru
+        let size = CGSize(width: 1024, height: 576)
+        let scenes: [(String, SessionBoardView)] = [4, 12, 16].map { count in
+            ("board-\(count)", SessionBoardView(items: BoardItem.demo(count: count), size: size))
+        } + [
+            ("board-12-offline", SessionBoardView(items: BoardItem.demo(count: 12, serverOffline: true), size: size,
+                                                  offlineLine: L.format("server.offline.seenMinutes", 7))),
+            ("board-empty", SessionBoardView(items: [], size: size)),
+            ("board-12-server-titles", SessionBoardView(items: BoardItem.demo(count: 12, serverTitles: true), size: size)),
+        ]
+        for (name, view) in scenes {
+            let target = (folder as NSString).appendingPathComponent("\(name).png")
+            guard let png = render(view, width: size.width, scale: 1),
+                  (try? png.write(to: URL(fileURLWithPath: target))) != nil else {
+                FileHandle.standardError.write(Data("render-screenshot-board: failed for \(target)\n".utf8))
+                exit(1)
+            }
+        }
+        exit(0)
+    }
+}

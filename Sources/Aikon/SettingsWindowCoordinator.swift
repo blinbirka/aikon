@@ -53,7 +53,8 @@ final class SettingsWindowCoordinator: NSObject, NSWindowDelegate {
     /// focus, so switching to another app while Settings stays open doesn't
     /// hide the Dock icon it needs to stay key.
     func windowWillClose(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
+        guard let window = notification.object as? NSWindow else { return }
+        AppActivation.windowWillClose(window)
     }
 
     private func makeWindow() -> NSWindow {
