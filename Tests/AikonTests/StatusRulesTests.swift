@@ -52,3 +52,51 @@ private let t0 = Date(timeIntervalSince1970: 1_788_400_000)
     #expect(v?.status == .working)
     #expect(v?.since == t0)
 }
+
+/// Claude finished its turn and the Stop hook wrote 🏁, but a background agent
+/// it launched is still running: the session is busy, not done.
+@Test func finishMarkerWithOpenBackgroundWorkIsWorking() {
+    let v = StatusRules.decide(.init(touched: t0,
+                                     marker: StateFile(uuid: "a", status: .finished, at: t0),
+                                     quiet: t0, working: false, backgroundWork: true))
+    #expect(v?.status == .working)
+}
+
+@Test func endOfTurnWithOpenBackgroundWorkIsWorking() {
+    let v = StatusRules.decide(.init(touched: t0, marker: nil, quiet: nil,
+                                     working: false, backgroundWork: true))
+    #expect(v?.status == .working)
+}
+
+/// A question or a permission prompt needs her even while agents run on.
+@Test func permissionPromptStillWinsOverBackgroundWork() {
+    let v = StatusRules.decide(.init(touched: t0,
+                                     marker: StateFile(uuid: "a", status: .needsPermission, at: t0),
+                                     quiet: nil, working: true, backgroundWork: true))
+    #expect(v?.status == .needsPermission)
+}
+
+@Test func noBackgroundWorkKeepsFinished() {
+    let v = StatusRules.decide(.init(touched: t0,
+                                     marker: StateFile(uuid: "a", status: .finished, at: t0),
+                                     quiet: t0, working: false))
+    #expect(v?.status == .finished)
+}
+
+/// A Stop hook sent Claude back to work: 🏁 is already written, the hook's
+/// feedback is the last transcript entry, and Claude is thinking.
+@Test func finishMarkerLosesWhenTheTranscriptSaysWorking() {
+    let v = StatusRules.decide(.init(touched: t0,
+                                     marker: StateFile(uuid: "a", status: .finished, at: t0),
+                                     quiet: t0, working: true))
+    #expect(v?.status == .working)
+}
+
+/// ⚠️ and ❓ are written while a tool call is pending, so the transcript says
+/// "working" then too; they must not lose.
+@Test func questionMarkerWinsEvenWhenTheTranscriptSaysWorking() {
+    let v = StatusRules.decide(.init(touched: t0,
+                                     marker: StateFile(uuid: "a", status: .needsAnswer, at: t0),
+                                     quiet: nil, working: true))
+    #expect(v?.status == .needsAnswer)
+}

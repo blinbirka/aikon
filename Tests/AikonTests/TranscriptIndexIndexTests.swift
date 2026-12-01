@@ -169,3 +169,28 @@ private func realFolder(in root: URL, name: String) throws -> String {
         #expect(entries[id2]?.path == p2)
     }
 }
+
+/// Closing VS Code appends cost and mode records to the transcript, which
+/// refreshes its date; two hours of real silence must still count as stale.
+@Test @MainActor func bookkeepingWrittenOnCloseDoesNotRevive() throws {
+    try withFakeProjectsRoot { box in
+        let dir = try sessionFolder(in: box)
+        let path = try realFolder(in: box, name: "project")
+        let now = Date()
+        let id = UUID().uuidString
+        let stamp = ISO8601DateFormatter().string(from: now.addingTimeInterval(-2 * 3600))
+        let lines = [#"{"type":"user","cwd":"\#(path)","timestamp":"\#(stamp)"}"#,
+                     #"{"type":"assistant","timestamp":"\#(stamp)","message":{"stop_reason":"end_turn"}}"#,
+                     #"{"type":"cost-state","sessionId":"\#(id)","totalCostUSD":1.5}"#,
+                     #"{"type":"mode","mode":"default","sessionId":"\#(id)"}"#]
+        let file = dir.appendingPathComponent("\(id).jsonl")
+        try Data(lines.joined(separator: "\n").utf8).write(to: file)
+        #expect(TranscriptIndex.index(now: now)[id] == nil)
+
+        // The same file with a fresh entry is a live session.
+        let fresh = ISO8601DateFormatter().string(from: now)
+        try Data((lines + [#"{"type":"user","timestamp":"\#(fresh)","message":{"content":"ok"}}"#])
+            .joined(separator: "\n").utf8).write(to: file)
+        #expect(TranscriptIndex.index(now: now)[id]?.path == path)
+    }
+}

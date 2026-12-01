@@ -300,7 +300,8 @@ final class PanelModel: ObservableObject {
                 touched: entry.touched,
                 marker: states[id],
                 quiet: quiets[id],
-                working: TranscriptIndex.isWorking(entry))) else { continue }
+                working: TranscriptIndex.isWorking(entry),
+                backgroundWork: BackgroundWork.isOpen(in: entry.file))) else { continue }
 
             sessions.append(Session(id: id,
                                     path: entry.path,

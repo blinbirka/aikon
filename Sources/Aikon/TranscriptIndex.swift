@@ -169,6 +169,41 @@ enum TranscriptIndex {
         return answer
     }
 
+    /// When the last entry with its own timestamp was written. Bookkeeping
+    /// lines carry none, so they are skipped. nil — no stamped line in the
+    /// chunk, nothing to say.
+    nonisolated static func lastStamp(inTail data: Data) -> Date? {
+        // Claude Code writes milliseconds; the plain form is accepted too.
+        let precise = ISO8601DateFormatter()
+        precise.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let plain = ISO8601DateFormatter()
+        for line in text(data).components(separatedBy: .newlines).reversed() {
+            guard let raw = line.data(using: .utf8),
+                  let object = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
+                  let stamp = object["timestamp"] as? String,
+                  let date = precise.date(from: stamp) ?? plain.date(from: stamp)
+            else { continue }
+            return date
+        }
+        return nil
+    }
+
+    private static var lastEntryCache: [String: (touched: Date, last: Date?)] = [:]
+
+    private static func lastEntry(in file: URL, touched: Date) -> Date? {
+        if let hit = lastEntryCache[file.path], hit.touched == touched { return hit.last }
+        var last: Date?
+        if let handle = try? FileHandle(forReadingFrom: file) {
+            defer { try? handle.close() }
+            let window: UInt64 = 128 * 1024
+            let size = (try? handle.seekToEnd()) ?? 0
+            try? handle.seek(toOffset: size > window ? size - window : 0)
+            if let data = try? handle.readToEnd() { last = lastStamp(inTail: data) }
+        }
+        lastEntryCache[file.path] = (touched, last)
+        return last
+    }
+
     /// All LIVE transcripts, indexed by uuid.
     /// Freshness is checked on the FILE (not the folder) and BEFORE reading
     /// contents: a project tree can hold hundreds of transcripts, and reading
@@ -210,6 +245,14 @@ enum TranscriptIndex {
                 // closed window has no place in the list.
                 let windowOpen = openFolders.contains(path)
                 guard windowOpen || age < staleAfter else { continue }
+                // Closing VS Code makes Claude Code append its bookkeeping
+                // (cost, mode, tools used) to every session it had open. That
+                // write refreshes the file date, and on 01.12 two Birka
+                // sessions, idle for two hours, came back for half an hour
+                // after their window was closed. Only a real entry counts.
+                if !windowOpen,
+                   let last = lastEntry(in: file, touched: touched),
+                   now.timeIntervalSince(last) >= staleAfter { continue }
 
                 out[id] = Entry(path: path, touched: touched, file: file, byProgram: startedByProgram(file))
             }

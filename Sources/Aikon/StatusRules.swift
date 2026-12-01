@@ -16,6 +16,7 @@ enum StatusRules {
         let marker: StateFile?   // this session's freshest ⚠️ / ❓ / 🏁
         let quiet: Date?         // {uuid}.quiet sentinel
         let working: Bool?       // what the transcript tail says; nil — nothing to say
+        var backgroundWork = false  // launched in the background, not reported back yet
     }
 
     /// nil means "there is no session": the transcript had no Claude entries at
@@ -24,6 +25,17 @@ enum StatusRules {
     static func decide(_ input: Input) -> (status: SessionStatus, since: Date)? {
         if let marker = input.marker,
            marker.at.addingTimeInterval(markerSlack) >= input.touched {
+            // 🏁 fires at the end of every turn, including one that has just
+            // launched background work, and one a Stop hook sends straight
+            // back to work: the hook's feedback lands as a user entry, and
+            // Claude can think for half a minute before writing again. In two
+            // days of real sessions that happened 246 times, and the menu
+            // flipped to "done" and back. So 🏁 has to agree with the
+            // transcript. ⚠️ and ❓ still win: they need her.
+            if marker.status == .finished,
+               input.backgroundWork || input.working == .some(true) {
+                return (.working, input.touched)
+            }
             return (marker.status, marker.at)
         }
         // Spelled `.some`/`.none` rather than `true`/`false`/`nil`: Swift 6.3
@@ -31,6 +43,8 @@ enum StatusRules {
         // short form made the package impossible to build on Xcode 16.
         switch input.working {
         case .some(true):
+            return (.working, input.touched)
+        case .some(false) where input.backgroundWork:
             return (.working, input.touched)
         case .some(false):
             // The sentinel can be left over from a previous turn if its process
