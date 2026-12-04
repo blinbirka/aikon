@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// A project as shown in the menu: a resolved name/emoji/icon for a folder,
 /// whether or not that folder has an entry in the config.
@@ -52,9 +53,35 @@ enum ProjectMatching {
     /// `resolvingSymlinksInPath()` only resolves what actually exists on disk
     /// and otherwise just standardizes the string, so a renamed/deleted
     /// folder's config path degrades gracefully instead of crashing.
+    ///
+    /// Remembered for a minute. Resolving touches the disk for every part of
+    /// the path, and the two-second refresh asked it hundreds of times over
+    /// (73 projects, every session, every open window): that kept the main
+    /// thread busy most of the time, and a click on the menu bar icon waited
+    /// its turn behind it. A folder that is moved or relinked shows within the
+    /// minute.
     static func normalize(_ path: String) -> String {
-        URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        normalize(path, now: Date())
     }
+
+    static func normalize(_ path: String, now: Date) -> String {
+        resolved.withLock { cache in
+            if now.timeIntervalSince(cache.since) > 60 || now < cache.since {
+                cache = ResolvedPaths(since: now)
+            }
+            if let known = cache.paths[path] { return known }
+            let fresh = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+            cache.paths[path] = fresh
+            return fresh
+        }
+    }
+
+    private struct ResolvedPaths {
+        var since: Date
+        var paths: [String: String] = [:]
+    }
+
+    private static let resolved = OSAllocatedUnfairLock(initialState: ResolvedPaths(since: .distantPast))
 
     static func lookup(_ config: AppConfig) -> [String: ProjectConfig] {
         Dictionary(config.projects.map { (normalize($0.path), $0) }, uniquingKeysWith: { first, _ in first })
@@ -97,15 +124,18 @@ enum ProjectMatching {
     /// with no look of its own borrows the project's picture or emoji. The
     /// longest matching name wins, so "a-b-c" belongs to "a-b" over "a".
     static func mainProject(ofCopy key: String, config lookup: [String: ProjectConfig]) -> ProjectConfig? {
-        let folder = URL(fileURLWithPath: key)
-        let parent = folder.deletingLastPathComponent().path
+        // String path operations, not `URL(fileURLWithPath:)`: that one asks
+        // the disk whether each path is a folder, and this runs for every
+        // project, for every session, every two seconds.
+        let folder = key as NSString
+        let parent = folder.deletingLastPathComponent
         let name = folder.lastPathComponent
         return lookup
             .filter { candidate, entry in
-                let url = URL(fileURLWithPath: candidate)
+                let path = candidate as NSString
                 return candidate != key && hasLook(entry)
-                    && url.deletingLastPathComponent().path == parent
-                    && name.hasPrefix(url.lastPathComponent + "-")
+                    && path.deletingLastPathComponent == parent
+                    && name.hasPrefix(path.lastPathComponent + "-")
             }
             .max { $0.key.count < $1.key.count }?
             .value

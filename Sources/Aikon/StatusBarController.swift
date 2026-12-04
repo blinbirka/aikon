@@ -43,7 +43,7 @@ final class StatusBarController {
         hosting = PassthroughHostingView(rootView: StatusItemLabelHost(model: model, numberColour: .primary))
 
         popover.behavior = .transient
-        popover.contentViewController = NSHostingController(rootView: MenuView(model: model))
+        popover.contentViewController = MenuPopoverController(rootView: MenuView(model: model))
 
         if let button = statusItem.button {
             button.addSubview(hosting)

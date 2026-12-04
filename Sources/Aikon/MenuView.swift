@@ -33,9 +33,6 @@ struct MenuView: View {
     /// The popover's arrow and frame, plus a little air under the menu.
     private static let popoverChrome: CGFloat = 40
 
-    @State private var listHeight: CGFloat = 0
-    @State private var footerHeight: CGFloat = 0
-
     var body: some View {
         let blocks = nonEmptyBlocks
         if !scrolls {
@@ -47,22 +44,17 @@ struct MenuView: View {
 
     private func scrollingBody(_ blocks: [AnyView]) -> some View {
         let list = Array(blocks.dropLast())
-        return VStack(alignment: .leading, spacing: 0) {
+        return MenuColumn(limit: Self.availableHeight() - Self.popoverChrome) {
             ScrollView(.vertical) {
                 stack(list)
                     .padding([.horizontal, .top], 5)
-                    .background(HeightReader(key: MenuListHeight.self))
             }
             .scrollIndicators(.automatic)
-            .frame(height: min(listHeight, max(0, Self.availableHeight() - footerHeight - Self.popoverChrome)))
-            .onPreferenceChange(MenuListHeight.self) { listHeight = $0 }
             VStack(alignment: .leading, spacing: 0) {
                 Divider().padding(.vertical, 5).padding(.horizontal, 8)
                 blocks.last
             }
             .padding([.horizontal, .bottom], 5)
-            .background(HeightReader(key: MenuFooterHeight.self))
-            .onPreferenceChange(MenuFooterHeight.self) { footerHeight = $0 }
         }
         .frame(width: 300)
     }
@@ -769,20 +761,34 @@ extension NSColor {
     }
 }
 
-private struct MenuListHeight: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
-}
+/// The list on top, as tall as its rows up to whatever the footer leaves of
+/// `limit`, then scrolling; the footer under it.
+///
+/// Sized in the same pass that lays the menu out. It used to be measured
+/// afterwards and fed back through state, so a menu whose rows had changed
+/// while it was closed opened at the old height and then jumped to the new one.
+/// A `ScrollView` asked for its height with none proposed answers with its
+/// content's, which is the list's natural height.
+private struct MenuColumn: Layout {
+    let limit: CGFloat
 
-private struct MenuFooterHeight: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
-}
+    private func heights(width: CGFloat?, _ subviews: Subviews) -> (list: CGFloat, footer: CGFloat) {
+        guard subviews.count == 2 else { return (0, 0) }
+        let footer = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        let natural = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        return (min(natural, max(0, limit - footer)), footer)
+    }
 
-/// Reports the natural height of whatever it sits behind.
-private struct HeightReader<Key: PreferenceKey>: View where Key.Value == CGFloat {
-    let key: Key.Type
-    var body: some View {
-        GeometryReader { proxy in Color.clear.preference(key: key, value: proxy.size.height) }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let (list, footer) = heights(width: proposal.width, subviews)
+        return CGSize(width: proposal.width ?? 300, height: list + footer)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (list, footer) = heights(width: bounds.width, subviews)
+        guard subviews.count == 2 else { return }
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: list))
+        subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + list),
+                          proposal: ProposedViewSize(width: bounds.width, height: footer))
     }
 }

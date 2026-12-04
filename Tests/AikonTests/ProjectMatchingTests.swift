@@ -164,3 +164,29 @@ private func config(_ projects: [ProjectConfig], menuMode: MenuMode = .pinned) -
     #expect(ProjectMatching.knownProject(at: "/Users/example/Projects/a.bak", config: lookup) == nil)
     #expect(ProjectMatching.knownProject(at: "/Users/example/Other/a-b", config: lookup) == nil)
 }
+
+// The refresh resolves every project folder every two seconds; doing it on
+// disk each time kept the main thread so busy that the menu opened late.
+// Resolved paths are remembered for a minute, and a relinked folder shows
+// once that minute is up.
+@Test
+func aResolvedFolderIsRememberedForAMinuteThenLookedUpAgain() throws {
+    let base = FileManager.default.temporaryDirectory
+        .appendingPathComponent("aikon-normalize-\(UUID().uuidString)")
+    let first = base.appendingPathComponent("first")
+    let second = base.appendingPathComponent("second")
+    let link = base.appendingPathComponent("link")
+    try FileManager.default.createDirectory(at: first, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: base) }
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: first)
+
+    let start = Date()
+    let before = ProjectMatching.normalize(link.path, now: start)
+    #expect(before.hasSuffix("/first"))
+
+    try FileManager.default.removeItem(at: link)
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: second)
+    #expect(ProjectMatching.normalize(link.path, now: start.addingTimeInterval(10)) == before)
+    #expect(ProjectMatching.normalize(link.path, now: start.addingTimeInterval(61)).hasSuffix("/second"))
+}
