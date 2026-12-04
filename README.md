@@ -56,7 +56,8 @@ alone. Remove it from the same screen.
 
 Session transcripts from the folder set in Settings (`~/.claude/projects` by
 default), the list of folders your editor has open, Claude Code's own records
-of running sessions in `~/.claude/sessions` together with the arguments of
+of running sessions in `~/.claude/sessions` (and in any other `~/.claude*`
+config folder that shares those transcripts) together with the arguments of
 running processes (to tell an open tab from a closed one), and the review queue
 in `~/.claude/review-queue` (and its `clear/` subfolder), and the window
 colour from a project folder's `.vscode/settings.json` for the session

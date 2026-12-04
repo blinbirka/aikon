@@ -15,9 +15,8 @@ enum LiveSessions {
     /// versions, or a custom transcripts folder), so nothing can be said and
     /// the caller keeps its old rule.
     static func ids(projectsRoot: URL) -> Set<String>? {
-        let folder = projectsRoot.deletingLastPathComponent().appending(path: "sessions")
-        let files = (try? FileManager.default.contentsOfDirectory(
-            at: folder, includingPropertiesForKeys: nil)) ?? []
+        let files = recordFolders(projectsRoot: projectsRoot, home: FileManager.default.homeDirectoryForCurrentUser)
+            .flatMap { (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
         var records = 0
         var ids = Set<String>()
         for file in files where file.pathExtension == "json" {
@@ -32,6 +31,28 @@ enum LiveSessions {
         guard records > 0 else { return nil }
         for arguments in allArguments() { ids.formUnion(resumed(in: arguments)) }
         return ids
+    }
+
+    /// Where running sessions leave their records. A project started with its
+    /// own `CLAUDE_CONFIG_DIR` (`~/.claude-upjob` on 01.12) writes them into
+    /// that folder while its transcripts go, through a `projects` link, into
+    /// the shared one: three running upjob sessions looked closed because only
+    /// `~/.claude/sessions` was read. Any `~/.claude*` folder whose `projects`
+    /// leads to the same transcripts counts.
+    static func recordFolders(projectsRoot: URL, home: URL) -> [URL] {
+        let target = projectsRoot.resolvingSymlinksInPath().standardizedFileURL.path
+        var out = [projectsRoot.deletingLastPathComponent().appending(path: "sessions")]
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: home.path)) ?? []
+        for name in names.sorted() where name.hasPrefix(".claude") {
+            let config = home.appending(path: name)
+            guard config.appending(path: "projects").resolvingSymlinksInPath().standardizedFileURL.path == target
+            else { continue }
+            let sessions = config.appending(path: "sessions")
+            if !out.contains(where: { $0.standardizedFileURL.path == sessions.standardizedFileURL.path }) {
+                out.append(sessions)
+            }
+        }
+        return out
     }
 
     /// Session ids a process was started to resume, in both spellings.

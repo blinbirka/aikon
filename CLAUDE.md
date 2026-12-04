@@ -188,7 +188,11 @@ An open folder used to keep every session of its last day in the menu,
 closed tabs included. Now a session counts only while a `claude` process
 holds it (`LiveSessions`): Claude Code's `~/.claude/sessions/<pid>.json`
 (`sessionId`, alive pid), or `--resume=<id>` in a running process's
-arguments (a restored tab nobody has typed in yet has only that). The server
+arguments (a restored tab nobody has typed in yet has only that). A project
+run with its own `CLAUDE_CONFIG_DIR` (`~/.claude-upjob`, its `projects` a
+link to the shared one) keeps its records in that folder, so every
+`~/.claude*` folder whose `projects` leads to the same transcripts is read
+(`LiveSessions.recordFolders`). The server
 dump sends the same as `R` lines. With no records at all (older Claude Code)
 the old rule stands. A closed window's transcript also goes stale by its last
 stamped entry, not the file date: VS Code appends bookkeeping on close.
