@@ -287,7 +287,13 @@ enum TranscriptIndex {
                 // closed, whatever its folder.
                 if let live, !live.contains(id) { continue }
 
-                out[id] = Entry(path: path, touched: touched, file: file, byProgram: startedByProgram(file))
+                // The same bookkeeping lands in sessions that are still running
+                // but idle: on 03.12 a Telegram-started session, silent for two
+                // days, looked fresh on the sessions window after one such
+                // write. A session's time is its last real entry.
+                let last = lastEntry(in: file, touched: touched)
+                out[id] = Entry(path: path, touched: min(last ?? touched, touched), file: file,
+                                byProgram: startedByProgram(file))
             }
         }
         return out

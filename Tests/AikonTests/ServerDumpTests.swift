@@ -157,3 +157,24 @@ struct ServerDumpTests {
         host: "devbox", now: now))
     #expect(old.sessions(places: [], project: { _ in nil }).map(\.id) == ["closed"])
 }
+
+/// 03.12: two Telegram-started sessions on the server, silent since the day
+/// before, got bookkeeping lines appended at 14:47 and showed up on the board
+/// as fresh for half an hour. A session's time is its last stamped entry.
+@Test func bookkeepingDoesNotMakeAServerSessionFresh() throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let dayAgo = Date(timeIntervalSince1970: now.timeIntervalSince1970 - 86_400)
+    let stamp = ISO8601DateFormatter().string(from: dayAgo)
+    let text = makeDump(now: now.timeIntervalSince1970, extra:
+        transcriptLines(id: "idle", cwd: "/home/demo/Projects/alpha",
+                        mtime: now.timeIntervalSince1970 - 60, last: serverDone)
+        + ["A\t{\"timestamp\":\"\(stamp)\"}"])
+    let snap = try #require(ServerDump.parse(text, host: "devbox", now: now))
+    #expect(snap.transcripts[0].touched == dayAgo)
+
+    // No stamp sent (an older dump): the file date stands.
+    let plain = try #require(ServerDump.parse(makeDump(now: now.timeIntervalSince1970, extra:
+        transcriptLines(id: "idle", cwd: "/home/demo/Projects/alpha",
+                        mtime: now.timeIntervalSince1970 - 60, last: serverDone)), host: "devbox", now: now))
+    #expect(plain.transcripts[0].touched == now.addingTimeInterval(-60))
+}

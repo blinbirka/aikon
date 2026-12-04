@@ -9,6 +9,7 @@ extension ServerDump {
         var tail: [String]
         var titles: [String] = []
         var byProgram = false
+        var stamp: Date?
     }
 
     /// nil when the dump is not complete (no start or no end line): half a dump
@@ -48,6 +49,7 @@ extension ServerDump {
                 }
             case "L": if current != nil { current?.tail.append(field(1)) }
             case "N": if current != nil { current?.titles.append(field(1)) }
+            case "A": if current != nil { current?.stamp = TranscriptIndex.lastStamp(inTail: Data(field(1).utf8)) }
             case "P": if current != nil { current?.byProgram = TranscriptIndex.startedByProgram(in: Data(field(1).utf8)) }
             case "Q":
                 // The entry id is the file name; it must be safe to put in a
@@ -79,7 +81,9 @@ extension ServerDump {
         var transcripts: [String: ServerSnapshot.Transcript] = [:]
         for t in finished {
             guard let cwd = t.cwd else { continue }
-            let touched = local(t.mtime)
+            // Bookkeeping lines refresh the file date of an idle session
+            // (see `TranscriptIndex.index`); its last stamped entry is its time.
+            let touched = min(t.stamp.map { local($0.timeIntervalSince1970) } ?? local(t.mtime), local(t.mtime))
             if let old = transcripts[t.id], old.touched > touched { continue }
             transcripts[t.id] = .init(id: t.id, cwd: cwd, touched: touched,
                                       working: TranscriptIndex.working(inTail: Data(t.tail.joined(separator: "\n").utf8)),

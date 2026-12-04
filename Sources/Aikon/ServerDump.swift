@@ -35,6 +35,9 @@ enum ServerDump {
     /// How the session was started (`P`) keeps a bot's scratch runs off the
     /// sessions window, as on the Mac.
     ///
+    /// `A` is the last `timestamp` in the tail: bookkeeping lines carry none
+    /// and refresh the file date of an idle session.
+    ///
     /// Title entries (`N`) come from the whole file, not the tail: the server
     /// keeps nothing between polls, and a rename is written once, so a tail
     /// would lose it. Only the last of each kind is sent, as written.
@@ -63,6 +66,8 @@ enum ServerDump {
       grep -a '^{"type":"\(custom\|ai\)-title"' "$f" | awk '
         length($0) < 2048 { if ($0 ~ /^{"type":"custom/) c = $0; else a = $0 }
         END { if (a != "") print "N\t" a; if (c != "") print "N\t" c }'
+      z="$(tail -c 131072 "$f" | grep -a -o '"timestamp":"[0-9T:.Z-]*"' | tail -n 1)"
+      [ -n "$z" ] && printf 'A\t{%s}\n' "$z"
       tail -c 131072 "$f" | grep -a '^{.*"type":"\(assistant\|user\)"' | tail -n 8 | awk '
         /"type":"assistant"/ {
           if (match($0, /"stop_reason":"[a-z_]+"/))

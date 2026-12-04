@@ -195,6 +195,26 @@ private func realFolder(in root: URL, name: String) throws -> String {
     }
 }
 
+/// 03.12: a session started from Telegram in tmux, silent since 01.12, got
+/// bookkeeping lines at 14:47 while its process was still alive, and the
+/// sessions window showed it as fresh. Its time is its last stamped entry.
+@Test @MainActor func aLiveSessionsTimeIsItsLastStampedEntry() throws {
+    try withFakeProjectsRoot { box in
+        let dir = try sessionFolder(in: box)
+        let path = try realFolder(in: box, name: "project")
+        let now = Date()
+        let id = UUID().uuidString
+        let then = Date(timeIntervalSince1970: (now.timeIntervalSince1970 - 600).rounded())
+        let stamp = ISO8601DateFormatter().string(from: then)
+        let lines = [#"{"type":"user","cwd":"\#(path)","timestamp":"\#(stamp)"}"#,
+                     #"{"type":"assistant","timestamp":"\#(stamp)","message":{"stop_reason":"end_turn"}}"#,
+                     #"{"type":"cost-state","sessionId":"\#(id)","totalCostUSD":1.5}"#]
+        let file = dir.appendingPathComponent("\(id).jsonl")
+        try Data(lines.joined(separator: "\n").utf8).write(to: file)
+        #expect(TranscriptIndex.index(now: now)[id]?.touched == then)
+    }
+}
+
 /// A closed tab leaves its transcript behind in a folder that is still open;
 /// only sessions held by a live process stay.
 @Test @MainActor func aSessionWithNoLiveProcessIsClosed() throws {

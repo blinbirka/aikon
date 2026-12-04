@@ -192,6 +192,10 @@ arguments (a restored tab nobody has typed in yet has only that). The server
 dump sends the same as `R` lines. With no records at all (older Claude Code)
 the old rule stands. A closed window's transcript also goes stale by its last
 stamped entry, not the file date: VS Code appends bookkeeping on close.
+A live session's time is its last stamped entry too (Mac and server, the
+dump's `A` line): Claude Code appends the same bookkeeping to idle running
+sessions, and on 03.12 Telegram-started tmux sessions silent for two days
+came back on the sessions window for half an hour.
 
 Status (`StatusRules`): 🏁 loses while the transcript says Claude is back at
 work (a Stop hook sent it on) or background agents / Monitor watches it
@@ -221,3 +225,4 @@ longest matching name wins. The borrowed look shows in the menu only.
   JetBrains IDEs keep their open windows somewhere else and are not supported
   yet — issue #1.
 - Apple Silicon and Intel, macOS 14 and newer.
+- Session statuses: verify with a screenshot of the Aikon monitor while sessions are alive on both the Mac and the server; never write "fixed" without that screenshot (Anna 04.12, 5 rounds on statuses 01–04.12).
