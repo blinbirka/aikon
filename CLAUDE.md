@@ -97,12 +97,18 @@ folder's window forward, and it has no checkmark. Session rows sit under it,
 indented to start under the name: the session title (or "Session"), then the
 ask, wrapped to at most 3 lines. A queued folder is not listed again in the
 status groups or as an idle or pinned project. Clicking a session row reveals
-the folder window, then after a short delay opens
-`vscode://anthropic.claude-code/open?session=<session_id>` through
+the folder window, then opens
+`vscode://anthropic.claude-code/open?session=<session_id>&windowId=<n>` through
 `NSWorkspace` (the Claude Code extension's handler: it focuses the tab if the
-session is open, otherwise opens that conversation). The delay is there
-because the URL goes to whichever window is frontmost when it arrives. The URL
-is local; nothing goes over the network. Hovering a session row swaps the
+session is open, otherwise opens that conversation). Without `windowId` VS Code
+hands the URL to the window that last had focus, and on 13.12 the previous
+window kept catching it ("Couldn't open that session here") before the right
+one came forward. `<n>` is VS Code's own window number, read from its logs
+(`EditorWindowIDs`: `logs/<launch>/window<n>/exthost/exthost.log` names the
+workspace storage, whose `workspace.json` names the folder). A folder that is
+not open yet waits up to 8 s for its new window to show there; with no number
+the URL goes unpinned after 0.6 s, as before. Mac only; server sessions still
+use the plain delay. The URL is local; nothing goes over the network. Hovering a session row swaps the
 priority mark for a "Reviewed" checkmark button that **deletes that session's
 file** (`ReviewQueue.remove`) and refreshes at once; it must not fall through
 to the row click.
@@ -143,6 +149,23 @@ server off the menu is exactly the old one.
 
 Screenshots of the server scenes (online, plus `-offline` next to it):
 `.build/release/Aikon --render-screenshot-server out.png`.
+
+## Tabs under a menu row
+
+A status-group row stands for a folder. When the folder has two or more of
+the board's sessions (`PanelModel.sessionsUnder`, same rule as
+`boardSessions`, matched by `path` alone so a paired project's Mac and server
+sessions count together), the row turns into a header — project icon, name,
+branch, no status symbol, state line or unread dot — and each session gets an
+indented row under it (`TabSessionRow`): status symbol, tab name (or
+"Session"), status and age with the place mark when the server is on, unread
+dot. Clicking a session row opens that tab (`PanelModel.openSession`); the
+header still brings the folder forward. A folder with one session stays one
+row as before. Her choice "Б" on 13.12: she could not reach a second tab of a
+project from the menu. A queued folder leaves the status groups, so its live
+tabs that are not in the queue (`PanelModel.sessionsBeside`: written in the
+last 30 minutes or waiting for her, no idle fallback) get the same rows under
+its queue entries.
 
 ## Session board
 

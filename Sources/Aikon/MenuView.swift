@@ -226,6 +226,13 @@ struct MenuView: View {
                                     onReviewed: { model.markReviewed(entry) },
                                     onOpen: { openQueued(entry, in: group) })
                 }
+                ForEach(model.sessionsBeside(group)) { tab in
+                    TabSessionRow(session: tab,
+                                  unread: model.isUnread(tab),
+                                  showPlace: showPlaces,
+                                  offline: showPlaces && tab.place == .server && model.serverStatus.isOffline,
+                                  onOpen: { model.openSession(tab) })
+                }
             }
         }
     }
@@ -233,6 +240,7 @@ struct MenuView: View {
     private func sessions(_ list: [Session]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(list) { session in
+                let tabs = model.sessionsUnder(session)
                 let targets = showPlaces
                     ? model.targets(path: session.path, primary: session.place, serverPath: session.serverPath)
                     : nil
@@ -241,11 +249,19 @@ struct MenuView: View {
                            showPlaces: showPlaces,
                            offline: model.serverStatus.isOffline,
                            targets: targets,
+                           headerOnly: !tabs.isEmpty,
                            onOpen: { openSession(session) },
                            onOpenPlace: { place in
                                model.markSeen(session)
                                if let targets { openTargets(targets, place: place) }
                            })
+                ForEach(tabs) { tab in
+                    TabSessionRow(session: tab,
+                                  unread: model.isUnread(tab),
+                                  showPlace: showPlaces,
+                                  offline: showPlaces && tab.place == .server && model.serverStatus.isOffline,
+                                  onOpen: { model.openSession(tab) })
+                }
             }
         }
     }
@@ -428,6 +444,8 @@ struct SessionRow: View {
     var showPlaces = false
     var offline = false
     var targets: OpenTargets?
+    /// Its tabs are listed under it with their own states: no state line here.
+    var headerOnly = false
     let onOpen: () -> Void
     var onOpenPlace: (Place) -> Void = { _ in }
     @State private var hovered = false
@@ -442,7 +460,7 @@ struct SessionRow: View {
             Image(systemName: session.status.symbolName)
                 .font(.system(size: session.status == .working ? 7 : 13))
                 .foregroundStyle(session.status.symbolColor)
-                .opacity(mainIsStale ? 0.4 : (session.status == .working ? 0.75 : 1))
+                .opacity(headerOnly ? 0 : mainIsStale ? 0.4 : (session.status == .working ? 0.75 : 1))
                 .frame(width: 20)
 
             ProjectGlyph(project: session.project)
@@ -460,7 +478,9 @@ struct SessionRow: View {
                             .lineLimit(1)
                     }
                 }
-                if showPlaces {
+                if headerOnly {
+                    EmptyView()
+                } else if showPlaces {
                     placedStatusLine
                 } else {
                     Text(statusLine)
@@ -475,7 +495,7 @@ struct SessionRow: View {
             if hovered, let targets, targets.isPaired {
                 PlaceButtons(selected: targets.clickPlace(serverOnline: !offline) ?? .mac,
                              serverOnline: !offline, onPick: onOpenPlace)
-            } else if unread {
+            } else if unread, !headerOnly {
                 // Done, but not opened yet — like an unread letter.
                 Circle()
                     .fill(Color.themed(light: 0x1c6cf0, dark: 0x4f9bff))
@@ -514,6 +534,55 @@ struct SessionRow: View {
         return session.nothingForYou
             ? "\(session.status.words) · \(L.string("status.nothingForYou")) · \(age)"
             : "\(session.status.words) · \(age)"
+    }
+}
+
+/// One tab of a folder that has several, under the folder's row: the same
+/// indent and type as a queue session, its own status symbol in the indent.
+/// Opens that tab, not just the folder.
+private struct TabSessionRow: View {
+    let session: Session
+    var unread = false
+    /// Server switched on: the mark of where it runs, as on a queue session.
+    var showPlace = false
+    /// A server session while the server cannot be reached: dim, cannot open.
+    var offline = false
+    let onOpen: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 7) {
+            // 27 + 7 + 12 + 7 = 53 pt: the text starts under the folder's name.
+            Color.clear.frame(width: 27, height: 1)
+            Image(systemName: session.status.symbolName)
+                .font(.system(size: session.status == .working ? 6 : 10))
+                .foregroundStyle(session.status.symbolColor)
+                .opacity(session.status == .working ? 0.75 : 1)
+                .frame(width: 12)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(session.title ?? L.string("queue.session"))
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    if showPlace { PlaceBadge(place: session.place) }
+                    Text("\(session.status.words) · \(Age.words(since: session.since))")
+                        .lineLimit(1)
+                }
+                .font(.system(size: 11))
+                .opacity(0.62)
+                .monospacedDigit()
+            }
+
+            Spacer(minLength: 4)
+
+            if unread {
+                Circle()
+                    .fill(Color.themed(light: 0x1c6cf0, dark: 0x4f9bff))
+                    .frame(width: 7, height: 7)
+            }
+        }
+        .opacity(offline ? 0.45 : 1)
+        .modifier(RowSkin(onClick: offline ? {} : onOpen))
     }
 }
 

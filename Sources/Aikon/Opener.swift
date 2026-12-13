@@ -10,23 +10,55 @@ enum Opener {
     /// that is already open, otherwise opens that conversation. Local URL, no
     /// network. nil for an empty id. The id is percent-encoded to the
     /// unreserved set so nothing in it can add a query parameter.
-    nonisolated static func sessionURL(id: String) -> URL? {
+    /// `windowID` pins the URL to one editor window (`EditorWindowIDs`).
+    nonisolated static func sessionURL(id: String, windowID: Int? = nil) -> URL? {
         let allowed = CharacterSet(charactersIn:
             "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
         guard !id.isEmpty,
               let encoded = id.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
-        return URL(string: "vscode://anthropic.claude-code/open?session=\(encoded)")
+        let window = windowID.map { "&windowId=\($0)" } ?? ""
+        return URL(string: "vscode://anthropic.claude-code/open?session=\(encoded)\(window)")
     }
 
+    /// How long to wait for a window that is still opening to log its number.
+    /// A cold window takes a few seconds; past this the URL goes unpinned.
+    static let newWindowWait: Duration = .seconds(8)
+
     /// Brings the folder's window forward, then asks the extension for the
-    /// session. The URL goes to whichever VS Code window is frontmost when it
-    /// arrives, and the `code` shim switches windows asynchronously, so sent at
-    /// once it can land in the previous window and open the session there.
+    /// session. Unpinned, the URL goes to whichever VS Code window last had
+    /// focus, and the `code` shim switches windows asynchronously, so it could
+    /// land in the previous window and fail there; so the URL names the folder's
+    /// window. A folder that is not open yet gets a new window: its number is
+    /// picked up once it shows in the logs. With no number at all, the old
+    /// short delay is all there is.
     static func revealSession(path: String, sessionID: String?) {
+        guard let sessionID, let plain = sessionURL(id: sessionID) else { reveal(path: path); return }
+        guard let editor = Editor.preferred() else { reveal(path: path); return }
+        let appSupport = FileManager.default.homeDirectoryForCurrentUser
+            .appending(path: "Library/Application Support/\(editor.storageFolderName)")
+        let folder = EditorWindowIDs.canonical(path)
+        let isOpen = OpenWindows.folders().contains(folder)
+        let before = EditorWindowIDs.windows(appSupport: appSupport)
         reveal(path: path)
-        guard let sessionID, let url = sessionURL(id: sessionID) else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            NSWorkspace.shared.open(url)
+
+        if isOpen {
+            let id = EditorWindowIDs.newest(for: folder, in: before)
+            let url = id.flatMap { sessionURL(id: sessionID, windowID: $0) } ?? plain
+            DispatchQueue.main.asyncAfter(deadline: .now() + (id == nil ? 0.6 : 0)) {
+                NSWorkspace.shared.open(url)
+            }
+            return
+        }
+        let known = Set(before)
+        Task { @MainActor in
+            let deadline = ContinuousClock.now + newWindowWait
+            var id: Int?
+            while id == nil, ContinuousClock.now < deadline {
+                try? await Task.sleep(for: .milliseconds(300))
+                let now = await Task.detached { EditorWindowIDs.windows(appSupport: appSupport) }.value
+                id = EditorWindowIDs.newest(for: folder, in: now, excluding: known)
+            }
+            NSWorkspace.shared.open(id.flatMap { sessionURL(id: sessionID, windowID: $0) } ?? plain)
         }
     }
 

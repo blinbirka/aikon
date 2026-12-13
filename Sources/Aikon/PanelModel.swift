@@ -203,6 +203,14 @@ final class PanelModel: ObservableObject {
             session("demo-analytics", "Analytics", branch: "spike/funnels",
                     status: .working, minutesAgo: 0),
         ]
+        // Two tabs in one folder: the menu lists both under its row.
+        func tab(_ id: String, _ status: SessionStatus, minutesAgo: Double, _ title: String) -> Session {
+            var s = session(id, "Analytics", branch: "spike/funnels", status: status, minutesAgo: minutesAgo)
+            s.title = title
+            return s
+        }
+        model.boardSessions = [tab("demo-analytics", .working, minutesAgo: 0, "Funnel report"),
+                               tab("demo-analytics-2", .finished, minutesAgo: 25, "Chart colours")]
         model.pinnedProjects = [project("Design System"), project("Infra"), project("Sandbox")]
         model.counts = Counts(waiting: model.waiting.count,
                               done: model.finished.count,
@@ -446,6 +454,37 @@ final class PanelModel: ObservableObject {
             }
             return live.isEmpty ? representative(of: folder).map { [$0] } ?? [] : live
         }
+    }
+
+    /// A menu row's own sessions, most urgent first, when its folder has two
+    /// or more: one row per folder hid the second tab, and only a session row
+    /// opens that very tab (her 13.12). The board's rule picks which count.
+    func sessionsUnder(_ row: Session) -> [Session] { Self.sessionsUnder(row, in: boardSessions) }
+
+    static func sessionsUnder(_ row: Session, in board: [Session]) -> [Session] {
+        // By folder alone: a paired project's server sessions carry the Mac
+        // folder as `path`, and its row may stand for both machines.
+        let mine = board.filter { $0.path == row.path }
+        guard mine.count > 1 else { return [] }
+        return mine.sorted {
+            ($0.status.waitsForHer ? 1 : 0, $0.touched) > ($1.status.waitsForHer ? 1 : 0, $1.touched)
+        }
+    }
+
+    /// A queued folder's live sessions that are not in the queue. The folder
+    /// leaves the status groups, so without these its other tabs vanished from
+    /// the menu altogether (her 13.12, репетиторы-платформа). Same "live" as
+    /// the board, without its one-row fallback: an idle tab adds nothing here.
+    func sessionsBeside(_ group: QueueGroup) -> [Session] {
+        Self.sessionsBeside(group, in: boardSessions, now: Date())
+    }
+
+    static func sessionsBeside(_ group: QueueGroup, in board: [Session], now: Date) -> [Session] {
+        let queuedIDs = Set(group.entries.compactMap(\.sessionID))
+        return board
+            .filter { ProjectMatching.normalize($0.path) == group.key && !queuedIDs.contains($0.id) }
+            .filter { $0.status.waitsForHer || now.timeIntervalSince($0.touched) < TranscriptIndex.staleAfter }
+            .sorted { ($0.status.waitsForHer ? 1 : 0, $0.touched) > ($1.status.waitsForHer ? 1 : 0, $1.touched) }
     }
 
     static func representative(of group: [Session]) -> Session? {
