@@ -20,6 +20,7 @@ extension ServerDump {
         var home: String?
         var ended = false
         var projectNames: [String] = []
+        var colors: [String: Int] = [:]
         var stateRows: [(name: String, content: String, mtime: Double)] = []
         var queue: [ReviewEntry] = []
         var clearRows: [(cwd: String, at: Double)] = []
@@ -38,6 +39,7 @@ extension ServerDump {
             case "T": serverNow = Double(field(1))
             case "H": home = field(1)
             case "D": if !field(1).isEmpty { projectNames.append(field(1)) }
+            case "V": if let hex = ProjectTint.editorHex(field(2)) { colors[field(1)] = hex }
             case "S": stateRows.append((field(3), field(2), Double(field(1)) ?? 0))
             case "F":
                 close()
@@ -127,6 +129,6 @@ extension ServerDump {
                               transcripts: transcripts.values.sorted { $0.id < $1.id },
                               states: latest.compactMapValues(StateReader.latest),
                               quiets: quiets, queue: shifted, clear: clear,
-                              live: records > 0 ? live : nil)
+                              live: records > 0 ? live : nil, colors: colors)
     }
 }

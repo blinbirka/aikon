@@ -9,8 +9,8 @@ import SwiftUI
 // list and, with fifty pairs, pushed every project (and its pin) out of the window.
 
 private func places(_ names: [String]) -> [ProjectPlaces] {
-    ProjectPlaces.build(macRoot: "/Users/me/Projects", macNames: names,
-                        serverHome: "/home/demo", serverNames: names, unpaired: [])
+    ProjectPlaces.build(macHome: "/Users/me", macFolders: names,
+                        serverHome: "/home/demo", serverFolders: names, unpaired: [])
 }
 
 private func serverConfig(unpaired: [String] = []) -> AppConfig {
@@ -68,7 +68,7 @@ struct ProjectsTabTests {
             fake.result = .success(makeDump(now: Date().timeIntervalSince1970, projects: names))
             let model = PanelModel(configStore: store, defaults: InMemoryUnreadStore(),
                                    serverClient: ServerClient(runner: fake),
-                                   macProjects: { ("/Users/me/Projects", names) }, startRefreshing: false)
+                                   macProjects: { ("/Users/me", names) }, startRefreshing: false)
             await model.pollServer(host: "devbox")
             model.refresh()
             #expect(model.places.filter { $0.kind == .paired }.count == pairs)

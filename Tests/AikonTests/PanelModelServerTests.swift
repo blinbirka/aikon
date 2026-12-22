@@ -39,7 +39,7 @@ private func withServerModel(runner: FakeSSH, enabled: Bool = true,
 
     let model = PanelModel(configStore: store, defaults: InMemoryUnreadStore(),
                            serverClient: ServerClient(runner: runner),
-                           macProjects: { ("/Users/me/Projects", ["alpha"]) },
+                           macProjects: { ("/Users/me", ["alpha"]) },
                            startRefreshing: false)
     try await body(model, store)
 }

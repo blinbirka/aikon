@@ -3,8 +3,8 @@ import Testing
 
 struct ProjectPlacesTests {
     private func build(unpaired: Set<String> = []) -> [ProjectPlaces] {
-        ProjectPlaces.build(macRoot: "/Users/me/Projects", macNames: ["alpha", "mac-only"],
-                            serverHome: "/home/demo", serverNames: ["alpha", "srv-only"], unpaired: unpaired)
+        ProjectPlaces.build(macHome: "/Users/me", macFolders: ["alpha", "mac-only"],
+                            serverHome: "/home/demo", serverFolders: ["alpha", "srv-only"], unpaired: unpaired)
     }
 
     @Test func sameNameOnBothMachinesIsOnePairedProject() {
@@ -50,5 +50,23 @@ struct ProjectPlacesTests {
         #expect(ProjectPlaces.projectName(inCwd: "/home/demo/Projects/alpha/x", home: "/home/demo") == "alpha")
         #expect(ProjectPlaces.projectName(inCwd: "/tmp/Projects/alpha", home: "/home/demo") == nil)
         #expect(ProjectPlaces.projectName(inCwd: "/Users/b/Projects/upjob") == "upjob")
+    }
+
+    @Test func theVaultPairsLikeAProject() {
+        let all = ProjectPlaces.build(macHome: "/Users/me", macFolders: ["Projects/alpha", "Obsidian/Birka"],
+                                      serverHome: "/home/demo", serverFolders: ["Projects/alpha", "Obsidian/Birka"],
+                                      unpaired: [])
+        let vault = all.first { $0.name == "Birka" }
+        #expect(vault?.kind == .paired)
+        #expect(vault?.macPath == "/Users/me/Obsidian/Birka")
+        #expect(vault?.serverPath == "/home/demo/Obsidian/Birka")
+        #expect(ProjectPlaces.resolve(cwd: "/home/demo/Obsidian/Birka/Work", in: all) == "/Users/me/Obsidian/Birka")
+        #expect(ProjectPlaces.projectName(inCwd: "/home/demo/Obsidian/Birka", home: "/home/demo") == "Birka")
+    }
+
+    @Test func aProjectAndAVaultFolderOfOneNameDoNotPair() {
+        let all = ProjectPlaces.build(macHome: "/Users/me", macFolders: ["Projects/notes"],
+                                      serverHome: "/home/demo", serverFolders: ["Obsidian/notes"], unpaired: [])
+        #expect(Set(all.map(\.kind)) == [.macOnly, .serverOnly])
     }
 }

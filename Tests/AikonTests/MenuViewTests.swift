@@ -35,7 +35,7 @@ struct MenuViewTests {
             store.upsertProject(ProjectConfig(path: "/Users/me/Projects/p\(i)", name: "Project \(i)", emoji: "🟢", pinned: true))
         }
         let model = PanelModel(configStore: store, defaults: InMemoryUnreadStore(),
-                               macProjects: { ("/Users/me/Projects", []) }, startRefreshing: false)
+                               macProjects: { ("/Users/me", []) }, startRefreshing: false)
         model.refresh()
         #expect(model.pinnedProjects.count == 80)
 
@@ -79,7 +79,7 @@ struct MenuViewTests {
             store.upsertProject(ProjectConfig(path: "/Users/me/Projects/p\(i)", name: "Project \(i)", emoji: "🟢", pinned: true))
         }
         let model = PanelModel(configStore: store, defaults: InMemoryUnreadStore(),
-                               macProjects: { ("/Users/me/Projects", []) }, startRefreshing: false)
+                               macProjects: { ("/Users/me", []) }, startRefreshing: false)
         model.refresh()
 
         let natural = NSHostingView(rootView: MenuView(model: model, scrolls: false)).fittingSize.height

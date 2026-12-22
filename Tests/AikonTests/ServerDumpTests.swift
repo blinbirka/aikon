@@ -66,6 +66,23 @@ struct ServerDumpTests {
         #expect(snap.transcripts.filter(\.byProgram).map(\.id) == ["b1"])
     }
 
+    @Test func readsWindowColoursAndVaultFolders() throws {
+        let text = makeDump(now: 1000, projects: ["Projects/alpha", "Obsidian/Birka"],
+                            extra: ["V\tObsidian/Birka\t\"peacock.color\": \"#111111\" \"titleBar.activeBackground\": \"#442647\" "])
+        let snap = try #require(ServerDump.parse(text, host: "h", now: Date(timeIntervalSince1970: 1000)))
+        #expect(snap.projectNames == ["Projects/alpha", "Obsidian/Birka"])
+        #expect(snap.colors == ["Obsidian/Birka": 0x442647])
+    }
+
+    @Test func aVaultSessionOnTheServerCounts() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let vault = transcriptLines(id: "v1", cwd: "/home/demo/Obsidian/Birka", mtime: now.timeIntervalSince1970 - 60,
+                                    last: serverWorking)
+        let snap = try #require(ServerDump.parse(makeDump(now: now.timeIntervalSince1970, extra: vault),
+                                                 host: "h", now: now))
+        #expect(snap.sessions(places: [], project: { _ in nil }).map(\.id) == ["v1"])
+    }
+
     @Test func aSessionInTheServersHomeFolderShowsAsTheHomeFolder() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let home = transcriptLines(id: "h1", cwd: "/home/demo", mtime: now.timeIntervalSince1970 - 60, last: serverWorking)

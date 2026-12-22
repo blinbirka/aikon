@@ -125,8 +125,10 @@ Off by default (Settings > Server: switch + host alias from `~/.ssh/config`).
 When on, `ServerClient` polls once a minute over ssh (script via stdin, at most
 one ssh at a time) and `PanelModel` merges the snapshot: sessions (with their tab
 names), project folders, review-queue entries. Server sessions count when their folder is
-under `~/Projects` or is the server's home folder itself ("Home folder", 🏠:
-she works from there with no project open). A folder name that exists on both machines is one
+under `~/Projects` or `~/Obsidian` (her vault, `~/Obsidian/Birka` on both
+machines) or is the server's home folder itself ("Home folder", 🏠:
+she works from there with no project open). A folder at the same place under
+the home on both machines (`Projects/<name>` or `Obsidian/<name>`) is one
 **paired** project (`ProjectPlaces`). In Settings > Projects a paired project
 carries `apple.logo` + `server.rack` next to its name and the pair is broken or
 restored by right-clicking it; there is no separate list of pairs (one line per
@@ -188,7 +190,9 @@ closest (bands count), one row height for both. The band colour is the
 folder's VS Code window colour (`titleBar.activeBackground`, else
 `peacock.color`, from `.vscode/settings.json`, re-read once a minute), so a
 project looks the same in Aikon and VS Code; without one, the average colour
-of the project's picture or emoji (`ProjectTint`). With 12 sessions in many
+of the project's picture or emoji (`ProjectTint`). A server-only folder has
+no settings file on the Mac, so the server dump sends each project's colour
+lines (`V`) and Aikon uses them when the Mac has none. With 12 sessions in many
 projects rows come out near 48 pt. A row's
 title is the VS Code tab name (`custom-title`, else `ai-title`, read from the
 transcript tail); the server sends the last title entry of each kind from

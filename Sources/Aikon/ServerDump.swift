@@ -9,7 +9,8 @@ import Foundation
 /// Line kinds (fields split by a tab):
 ///   T <epoch>              server clock, to correct for clock differences
 ///   H <home>               server home directory
-///   D <name>               a folder in ~/Projects
+///   D <root>/<name>        a project folder: ~/Projects/* or ~/Obsidian/*
+///   V <root>/<name> <text> its VS Code window colour lines, as in .vscode/settings.json
 ///   S <mtime> <text> <name>  a hook state file from the last 45 minutes (text = its content)
 ///   F <mtime> <path>       a transcript written in the last 30 minutes ...
 ///   C {"cwd":"..."}          ... its working folder ...
@@ -38,6 +39,10 @@ enum ServerDump {
     /// `A` is the last `timestamp` in the tail: bookkeeping lines carry none
     /// and refresh the file date of an idle session.
     ///
+    /// `V` carries a project's window colour: Aikon paints a project in the
+    /// colour of its VS Code window (`ProjectTint`), and a server-only folder
+    /// has no settings file on the Mac to read it from.
+    ///
     /// Title entries (`N`) come from the whole file, not the tail: the server
     /// keeps nothing between polls, and a rename is written once, so a tail
     /// would lose it. Only the last of each kind is sent, as written.
@@ -46,9 +51,11 @@ enum ServerDump {
     H="$HOME"; TAB="$(printf '\t')"
     printf 'T\t%s\n' "$(date +%s)"
     printf 'H\t%s\n' "$H"
-    for d in "$H"/Projects/*/; do
+    for d in "$H"/Projects/*/ "$H"/Obsidian/*/; do
       [ -d "$d" ] || continue
-      n="${d%/}"; printf 'D\t%s\n' "${n##*/}"
+      n="${d%/}"; n="${n#"$H"/}"; printf 'D\t%s\n' "$n"
+      v="$(grep -o -E '"(titleBar\.activeBackground|peacock\.color|activityBar\.background)"[[:space:]]*:[[:space:]]*"#[0-9a-fA-F]{6}"' "$d.vscode/settings.json" 2>/dev/null | tr '\n\t' '  ')"
+      [ -n "$v" ] && printf 'V\t%s\t%s\n' "$n" "$v"
     done
     S="$H/.claude/tools/notify/state"
     find "$S" -maxdepth 1 -type f -name '*.*' -mmin -45 -printf '%T@\t%f\n' 2>/dev/null |

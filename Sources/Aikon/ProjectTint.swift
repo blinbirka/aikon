@@ -13,6 +13,11 @@ enum ProjectTint {
     private static var cache: [String: Color] = [:]
     private static var editorCache: [String: (at: Date, color: Color?)] = [:]
     static let neutral = Color(nsColor: NSColor(rgb: 0x3A3B3F))
+    /// Window colours the server sent, by the folder a project goes by here
+    /// (the Mac folder of a paired project, else the server folder). Used when
+    /// the Mac has no settings file with one: on 22.12 every server-only
+    /// project showed its icon's colour instead of its window's.
+    static var serverColors: [String: Int] = [:]
 
     static func color(for project: Project?) -> Color {
         if let path = project?.path, let editor = editorColor(folder: path) { return editor }
@@ -32,6 +37,7 @@ enum ProjectTint {
         let file = URL(fileURLWithPath: folder).appending(path: ".vscode/settings.json")
         let color = (try? String(contentsOf: file, encoding: .utf8))
             .flatMap(editorHex).map { Color(nsColor: NSColor(rgb: UInt32($0))) }
+            ?? serverColors[folder].map { Color(nsColor: NSColor(rgb: UInt32($0))) }
         editorCache[folder] = (Date(), color)
         return color
     }

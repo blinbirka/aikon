@@ -18,6 +18,7 @@ struct ServerSnapshot: Equatable {
     let host: String
     let fetchedAt: Date
     let home: String
+    /// Project folders relative to the home, `Projects/<name>` or `Obsidian/<name>`.
     var projectNames: [String]
     var transcripts: [Transcript]
     var states: [String: StateFile]
@@ -28,9 +29,12 @@ struct ServerSnapshot: Equatable {
     /// Sessions a running `claude` process holds; nil when the server keeps
     /// no records, and then every fresh transcript counts, as before.
     var live: Set<String>? = nil
+    /// VS Code window colour (0xRRGGBB) by project folder, `Projects/<name>`.
+    var colors: [String: Int] = [:]
 
     /// Sessions as the menu would show them, decided by the same `StatusRules`
-    /// as local ones. Only folders under the server's `~/Projects` count, the
+    /// as local ones. Only folders under the server's `~/Projects` (and the vault
+    /// in `~/Obsidian`, `ProjectPlaces.roots`) count, the
     /// way `isRealProject` keeps scratch folders out locally. `project` lets the
     /// caller attach the configured name and icon.
     ///

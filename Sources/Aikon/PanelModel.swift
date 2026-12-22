@@ -117,7 +117,7 @@ final class PanelModel: ObservableObject {
     // Server side. The snapshot outlives a failed poll on purpose: offline
     // means "stale", not "gone".
     let serverClient: ServerClient
-    private let macProjects: () -> (root: String, names: [String])
+    private let macProjects: () -> (home: String, folders: [String])
     private(set) var serverSnapshot: ServerSnapshot?
     private var serverReachable = false
     private var serverLastPollAt: Date = .distantPast
@@ -141,7 +141,7 @@ final class PanelModel: ObservableObject {
     ///     racing a real background timer it has no handle to stop.
     init(configStore: ConfigStore = ConfigStore(), defaults: UnreadStore = UserDefaults.standard,
          serverClient: ServerClient = ServerClient(),
-         macProjects: @escaping () -> (root: String, names: [String]) = PanelModel.listMacProjects,
+         macProjects: @escaping () -> (home: String, folders: [String]) = PanelModel.listMacProjects,
          startRefreshing: Bool = true) {
         self.configStore = configStore
         self.serverClient = serverClient
@@ -328,9 +328,10 @@ final class PanelModel: ObservableObject {
 
         let mac = macProjects()
         serverTick(config: config, now: now)
-        places = ProjectPlaces.build(macRoot: mac.root, macNames: mac.names,
-                                     serverHome: serverSnapshot?.home ?? "", serverNames: serverSnapshot?.projectNames ?? [],
+        places = ProjectPlaces.build(macHome: mac.home, macFolders: mac.folders,
+                                     serverHome: serverSnapshot?.home ?? "", serverFolders: serverSnapshot?.projectNames ?? [],
                                      unpaired: Set(config.server.unpairedProjects))
+        ProjectTint.serverColors = Self.serverColors(places: places, snapshot: serverSnapshot)
         if let snap = serverSnapshot {
             programRuns.formUnion(snap.transcripts.filter(\.byProgram).map(\.id))
             for var s in snap.sessions(places: places, project: { ProjectMatching.knownProject(at: $0, config: lookup) }) {
@@ -542,13 +543,28 @@ final class PanelModel: ObservableObject {
 
     // MARK: Server
 
-    /// Default Mac project listing: visible folders of ~/Projects.
-    nonisolated static func listMacProjects() -> (root: String, names: [String]) {
-        let root = NSHomeDirectory() + "/Projects"
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: root))?
-            .filter { !$0.hasPrefix(".") && (try? URL(fileURLWithPath: root + "/" + $0).resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
-            .sorted() ?? []
-        return (root, names)
+    /// The server's window colours keyed by the path a project goes by in the
+    /// merged model (see `ProjectPlaces.resolve`).
+    nonisolated static func serverColors(places: [ProjectPlaces], snapshot: ServerSnapshot?) -> [String: Int] {
+        guard let snapshot else { return [:] }
+        var out: [String: Int] = [:]
+        for (rel, hex) in snapshot.colors {
+            out[ProjectPlaces.resolve(cwd: snapshot.home + "/" + rel, in: places)] = hex
+        }
+        return out
+    }
+
+    /// Default Mac project listing: visible folders inside each of
+    /// `ProjectPlaces.roots`, relative to the home (`Projects/aikon`).
+    nonisolated static func listMacProjects() -> (home: String, folders: [String]) {
+        let home = NSHomeDirectory()
+        let folders = ProjectPlaces.roots.flatMap { root -> [String] in
+            let dir = home + "/" + root
+            return ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [])
+                .filter { !$0.hasPrefix(".") && (try? URL(fileURLWithPath: dir + "/" + $0).resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+                .map { root + "/" + $0 }
+        }.sorted()
+        return (home, folders)
     }
 
     /// Called from every refresh; starts a poll only when one is due.
